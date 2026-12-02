@@ -41,3 +41,16 @@ The old version of the app is on the `legacy` branch. This file describes v2 (re
 4. Any data-shape change must bump `SCHEMA_VERSION` in `store.service.ts` and keep import of older backups working.
 5. Pure logic goes in `core/*.ts` without Angular imports and gets a test in `scripts/selftest.ts` (`npx tsx scripts/selftest.ts`).
 6. Keep component styles tiny (8 kB budget): shared styles go in `src/styles.css`.
+
+## 2.2 additions
+- **Sealed personal letter** (`core/letter.ts`, `core/letter.data.ts`, `core/personal-letter.ts`, `shared/letter.component.ts`):
+  the letter is AES-GCM ciphertext; the key is PBKDF2 of the profile's normalized name + Jalali birth date + gender.
+  Never commit the plaintext letter or the opening details (not in code, tests, commit messages or release notes).
+  Re-seal with `npx tsx scripts/seal-letter.ts <letter.json outside repo> <name> <jy-jm-jd> <gender>`.
+  If the Nastaliq lines change, re-subset `public/fonts/nastaliq-letter.woff` (Noto Nastaliq Urdu, OFL) with
+  `pyftsubset … --text="<those lines>" --flavor=woff --layout-features='*'`.
+- **Partner lines** (`core/partner.ts`): templates with `{p}` / `{n}`; no names hardcoded (selftest enforces).
+- **Story image** (`core/story.ts`, `pages/share.component.ts`): canvas 1080×1920, task titles never drawn.
+- **Folders** (`core/files.ts`): Android/desktop write into a picked "Tasky" / "Tasky Reports" folder (handle in IndexedDB `dir:<kind>`);
+  iPhone uses the share sheet with a one-time guide. e2e removes `showDirectoryPicker` to behave like an iPhone.
+- Profile has `birth` (Jalali) and optional `partner`; legacy `age` is still read (`ageOf`).

@@ -1,3 +1,5 @@
+import { FileSaver, SaveResult } from './files';
+import { partnerChance, partnerLinesFor, renderPartnerLine } from './partner';
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { Store } from './store.service';
 import { dbAll, dbSet } from './db';
@@ -138,8 +140,7 @@ export class QuotesService {
     const have = this.daily()[key];
     if (have) return have;
     if (!this.file()) return null;
-    const cat = cats[Math.floor(Math.random() * cats.length)];
-    const q = this.draw(cat);
+    const q = this.partnerFor(slot) ?? this.draw(cats[Math.floor(Math.random() * cats.length)]);
     if (q) {
       const today = this.store.today();
       const kept: Record<string, Quote> = {};
@@ -152,6 +153,26 @@ export class QuotesService {
   }
 
   readonly loaded = computed(() => !!this.file());
+
+  /** In Period Mode, sometimes a line with the partner's name (only when one was entered). */
+  private partnerFor(slot: string): Quote | null {
+    const p = this.store.profile();
+    if (!slot.startsWith('period-') || !p?.partner?.trim()) return null;
+    const phase = slot.slice(7) as Phase;
+    if (Math.random() >= partnerChance(phase)) return null;
+    const lines = partnerLinesFor(phase);
+    const cat = 'partner-' + phase;
+    const { id, bag } = drawFromBag(this.store.bags()[cat], lines.map((l) => l.id));
+    if (!id) return null;
+    this.store.setBag(cat, bag);
+    return { text: renderPartnerLine(lines.find((l) => l.id === id)!.text, p.partner, p.name), cat: 'partner' };
+  }
+
+  /** Forget today's picks (e.g. after the names change). */
+  resetDaily(): void {
+    this.daily.set({});
+    dbSet('quotes:daily', {});
+  }
 
   taskyCats(): string[] {
     const g = this.store.profile()?.gender === 'male' ? 'tasky_men' : 'tasky_women';
@@ -374,6 +395,7 @@ export class LockService {
 @Injectable({ providedIn: 'root' })
 export class BackupService {
   private store = inject(Store);
+  private files = inject(FileSaver);
 
   fileName(): string {
     const j = jalaliOfKey(todayKey());
@@ -394,25 +416,22 @@ export class BackupService {
       this.store.patchSettings({ lastBackupAt: new Date().toISOString(), lastExportHash: hash, backupFailedAt: undefined });
       return true;
     };
-    const nav = navigator as Navigator & { canShare?: (d: unknown) => boolean };
-    if (nav.canShare?.({ files: [file] })) {
-      try {
-        await navigator.share({ files: [file], title: name });
-        return done();
-      } catch (e) {
-        if ((e as Error).name === 'AbortError') return false;
-        // fall through to a plain download
-      }
-    }
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = name;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    const r = await this.files.save(file, 'backup');
+    if (r === 'cancelled') return false;
+    this.lastResult.set(r);
     return done();
+  }
+
+  /** Where the last backup went (for the toast). */
+  readonly lastResult = signal<SaveResult | null>(null);
+
+  /** Auto backups on phones that allow folder access: write quietly into the "Tasky" folder. */
+  async saveQuietly(): Promise<boolean> {
+    const hash = this.store.dataHash();
+    const file = new File([JSON.stringify(this.store.exportData(), null, 1)], this.fileName(), { type: 'application/json' });
+    if (!(await this.files.saveQuietly(file, 'backup'))) return false;
+    this.store.patchSettings({ lastBackupAt: new Date().toISOString(), lastExportHash: hash, backupFailedAt: undefined });
+    return true;
   }
 
   async restore(file: File): Promise<void> {

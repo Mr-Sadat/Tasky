@@ -6,6 +6,7 @@ import { routes } from './app.routes';
 import { Store } from './core/store.service';
 import { AlarmService, LockService, OccasionsService, QuotesService } from './core/services';
 import { AutoBackupService, UpdateService } from './core/system';
+import { PersonalLetter } from './core/personal-letter';
 
 export const appConfig: ApplicationConfig = {
   providers: [
@@ -21,7 +22,9 @@ export const appConfig: ApplicationConfig = {
       const alarm = inject(AlarmService);
       const updates = inject(UpdateService);
       const backups = inject(AutoBackupService);
+      const letter = inject(PersonalLetter);
       await store.init();
+      letter.init();
       lock.start();
       alarm.start();
       updates.start();

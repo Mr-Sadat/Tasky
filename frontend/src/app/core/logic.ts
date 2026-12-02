@@ -93,6 +93,22 @@ export function liveStreak(p: Progress, today: DateKey): number {
   return gap <= 1 ? p.streak : 0;
 }
 
+/** «…ِ تو» as a suffix: دانه → دانه‌ات، درخت → درختت، نهال → نهالت. */
+export function yourWord(w: string): string {
+  return /[هة]$/.test(w) ? w + '\u200cات' : w + 'ت';
+}
+
+/** Age in whole years from a Jalali birth date (or the legacy typed age). */
+export function ageOf(p: { age?: number; birth?: { jy: number; jm: number; jd: number } } | null | undefined, today: { jy: number; jm: number; jd: number }): number | null {
+  if (!p) return null;
+  if (p.birth) {
+    let a = today.jy - p.birth.jy;
+    if (today.jm < p.birth.jm || (today.jm === p.birth.jm && today.jd < p.birth.jd)) a--;
+    return a;
+  }
+  return p.age ?? null;
+}
+
 export const STAGES = [
   { min: 0, title: 'دانه' },
   { min: 8, title: 'جوانه' },

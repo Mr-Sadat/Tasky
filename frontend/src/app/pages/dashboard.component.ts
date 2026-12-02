@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { Store } from '../core/store.service';
 import { CATEGORIES } from '../core/models';
 import { MONTHS, WEEKDAYS_SHORT, addDays, fa, formatShort, persianWeekday } from '../core/jalali';
@@ -7,13 +8,16 @@ import { IconComponent, ModeSwitchComponent } from '../shared/ui';
 
 @Component({
   selector: 'tk-dashboard',
-  imports: [IconComponent, ModeSwitchComponent],
+  imports: [RouterLink, IconComponent, ModeSwitchComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="screen">
       <header class="topbar">
         <h1 class="h1">داشبورد</h1>
-        <tk-mode-switch />
+        <div class="row" style="gap: 8px">
+          <a class="icon-btn" routerLink="/share" aria-label="اشتراک پیشرفت من"><tk-icon name="share" /></a>
+          <tk-mode-switch />
+        </div>
       </header>
       <div class="seg" role="tablist">
         <button type="button" role="tab" [class.on]="range() === 7" [attr.aria-selected]="range() === 7" (click)="range.set(7)">این هفته</button>

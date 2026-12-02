@@ -8,6 +8,8 @@ import { modeForUrl, showNavFor } from './core/logic';
 import { APP_VERSION } from './core/version';
 import { BottomNavComponent, IconComponent, Ui } from './shared/ui';
 import { ConfirmComponent } from './shared/confirm';
+import { LetterComponent, LetterService } from './shared/letter.component';
+import { FolderGuideComponent } from './shared/folder-guide.component';
 import { AddTaskComponent } from './pages/add-task.component';
 import { LockComponent } from './pages/lock.component';
 import { JavanehComponent } from './avatars/javaneh.component';
@@ -15,7 +17,7 @@ import { fa, formatDuration, faDigits } from './core/jalali';
 
 @Component({
   selector: 'app-root',
-  imports: [RouterOutlet, BottomNavComponent, AddTaskComponent, LockComponent, IconComponent, JavanehComponent, ConfirmComponent],
+  imports: [RouterOutlet, BottomNavComponent, AddTaskComponent, LockComponent, IconComponent, JavanehComponent, ConfirmComponent, LetterComponent, FolderGuideComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="app-root" [class]="theme()">
@@ -36,6 +38,10 @@ import { fa, formatDuration, faDigits } from './core/jalali';
             }
           }
           <router-outlet />
+          @if (letters.showing()) {
+            <tk-letter />
+          }
+          <tk-folder-guide />
           @if (showNav()) {
             <tk-bottom-nav />
           }
@@ -99,6 +105,7 @@ import { fa, formatDuration, faDigits } from './core/jalali';
 export class App {
   readonly store = inject(Store);
   readonly ui = inject(Ui);
+  readonly letters = inject(LetterService);
   readonly lock = inject(LockService);
   readonly alarm = inject(AlarmService);
   readonly updates = inject(UpdateService);

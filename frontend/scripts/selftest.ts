@@ -11,6 +11,10 @@ import { Task, Series } from '../src/app/core/models';
 import { APP_VERSION, RELEASES, compareVersions, pendingReleases } from '../src/app/core/version';
 import { buildPdf } from '../src/app/core/pdf';
 import { readFileSync } from 'node:fs';
+import { normalizeName, letterSeed, tryUnlock, deriveKeyHex, sealLetter, openLetter, LetterContent } from '../src/app/core/letter';
+import { PARTNER_LINES, partnerLinesFor, partnerChance, renderPartnerLine } from '../src/app/core/partner';
+import { storyStats, storyTier, storyLine, weekKeys, STORY_LINES } from '../src/app/core/story';
+import { yourWord, ageOf } from '../src/app/core/logic';
 
 let n = 0;
 const t = (name: string, fn: () => void) => { fn(); n++; console.log('ok', name); };
@@ -251,4 +255,73 @@ t('bottom nav visible on every screen after onboarding', () => {
   assert.equal(showNavFor('/today', false), false);
 });
 
-console.log(`\n${n} test groups passed`);
+t('possessive suffix and age from birth date', () => {
+  assert.equal(yourWord('درختچه'), 'درختچه\u200cات');
+  assert.equal(yourWord('جوانه'), 'جوانه\u200cات');
+  assert.equal(yourWord('درخت'), 'درختت');
+  assert.equal(yourWord('نهال'), 'نهالت');
+  const today = { jy: 1405, jm: 9, jd: 11 };
+  assert.equal(ageOf({ birth: { jy: 1380, jm: 9, jd: 11 } }, today), 25, 'birthday today');
+  assert.equal(ageOf({ birth: { jy: 1380, jm: 9, jd: 12 } }, today), 24, 'birthday tomorrow');
+  assert.equal(ageOf({ birth: { jy: 1380, jm: 11, jd: 2 } }, today), 24);
+  assert.equal(ageOf({ age: 31 }, today), 31, 'legacy age');
+  assert.equal(ageOf(null, today), null);
+});
+
+t('partner lines: names filled in, nothing hardcoded', () => {
+  assert.equal(PARTNER_LINES.length, 25);
+  assert.equal(new Set(PARTNER_LINES.map((l) => l.id)).size, 25);
+  for (const ph of ['menstruation', 'pms', 'luteal', 'follicular', 'ovulation'] as const) assert.ok(partnerLinesFor(ph).length >= 3, ph);
+  for (const l of PARTNER_LINES) {
+    assert.ok(l.text.includes('{p}'), l.id + ' uses partner name');
+    assert.ok(!/احمد|سارا/.test(l.text), l.id + ' no hardcoded names');
+  }
+  assert.equal(renderPartnerLine('{n} جان، {p} کنارت است.', '  علی ', 'مریم'), 'مریم جان، علی کنارت است.');
+  assert.ok(partnerChance('pms') > partnerChance('follicular'));
+});
+
+t('story stats and tiers', () => {
+  const today = '2026-12-02';
+  const mk = (date: string, time: string, done: boolean) => ({ date, time, duration: 30, done });
+  const now = new Date(2026, 11, 2, 14, 0);
+  const tasks = [mk(today, '08:00', true), mk(today, '10:00', true), mk(today, '12:00', false), mk(today, '18:00', false), mk('2026-11-30', '09:00', true)];
+  const d = storyStats(tasks, 'day', today, now);
+  assert.deepEqual([d.total, d.done, d.left, d.expected, d.pct], [4, 2, 2, 3, 50]);
+  assert.equal(d.tier, 'ok');
+  const w = storyStats(tasks, 'week', today, now);
+  assert.equal(w.total, 5);
+  assert.equal(w.days.length, 7);
+  assert.equal(weekKeys(today)[0], '2026-11-28', 'week starts Saturday');
+  assert.equal(storyTier(0, 0, 0), 'ok');
+  assert.equal(storyTier(5, 5, 2), 'ahead', 'all done');
+  assert.equal(storyTier(6, 3, 2), 'ahead', 'more than due');
+  assert.equal(storyTier(6, 1, 4), 'behind');
+  assert.equal(storyTier(6, 2, 4), 'ok');
+  assert.ok(storyLine('behind', 'week', 0).startsWith('این هفته'));
+  assert.ok(storyLine('ok', 'day', 1).startsWith('امروز'));
+  for (const k of Object.keys(STORY_LINES) as (keyof typeof STORY_LINES)[]) assert.equal(STORY_LINES[k].length, 4);
+});
+
+(async () => {
+  // personal letter: sealed with a throwaway profile (the real one's details never enter the repo)
+  assert.equal(normalizeName(' مريم\u200c '), 'مریم');
+  assert.equal(normalizeName('Mina'), 'mina');
+  const content = { label: 'x', paras: ['سلام'], highlight: 0 } as unknown as LetterContent;
+  const key = await deriveKeyHex(letterSeed('مریم', { jy: 1370, jm: 5, jd: 9 }, 'female'));
+  const blob = await sealLetter(content, key);
+  assert.deepEqual(await openLetter(key, blob), content);
+  assert.ok(await tryUnlock('مريم ', { jy: 1370, jm: 5, jd: 9 }, 'female', blob), 'spelling variants open it');
+  assert.equal(await tryUnlock('مریم', { jy: 1370, jm: 5, jd: 10 }, 'female', blob), null, 'other birthday');
+  assert.equal(await tryUnlock('مریم', { jy: 1370, jm: 5, jd: 9 }, 'male', blob), null, 'other gender');
+  assert.equal(await tryUnlock('مینا', { jy: 1370, jm: 5, jd: 9 }, 'female', blob), null, 'other name');
+  assert.equal(await tryUnlock('مریم', undefined, 'female', blob), null, 'no birth date');
+  const shipped = readFileSync(new URL('../src/app/core/letter.data.ts', import.meta.url), 'utf8');
+  assert.ok(/"ct": "[A-Za-z0-9+/=]{200,}"/.test(shipped), 'shipped letter is ciphertext');
+  assert.ok(!/[\u0600-\u06FF]/.test(shipped), 'no Persian plaintext in letter.data.ts');
+  n++;
+  console.log('ok personal letter crypto');
+  console.log(`\n${n} test groups passed`);
+})().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

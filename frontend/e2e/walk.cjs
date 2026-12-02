@@ -17,6 +17,8 @@ const check = (name, ok, extra = '') => { results.push({ name, ok: !!ok, extra }
 (async () => {
   const browser = await chromium.launch();
   const ctx = await browser.newContext({ ...devices['iPhone 13'], locale: 'fa-IR', timezoneId: 'Asia/Tehran', acceptDownloads: true });
+  // Like an iPhone: no folder picker (Safari has none), so saving goes through share/download.
+  await ctx.addInitScript(() => { try { delete Window.prototype.showDirectoryPicker; delete window.showDirectoryPicker; } catch {} });
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -31,18 +33,27 @@ const check = (name, ok, extra = '') => { results.push({ name, ok: !!ok, extra }
 
   // ---------- Welcome & onboarding ----------
   await page.goto(BASE, { waitUntil: 'networkidle' });
-  const VER = process.env.VER || '۲.۱.۳';
+  const VER = process.env.VER || '۲.۲.۰';
   check('welcome shows version ' + VER, await page.getByText('نسخه‌ی ' + VER).isVisible());
   await shot('01-welcome');
-  await page.getByRole('button', { name: 'شروع' }).click();
-  await page.fill('#nm', 'سارا');
-  await page.fill('#ag', '۲۸');
+  check('welcome: new general welcome text', await page.getByText('به تسکی خوش آمدی').isVisible() && await page.getByText('همراهی کوچک و آرام').isVisible());
+  await page.getByRole('button', { name: 'شروع کنیم' }).click();
+  await page.fill('#nm', 'مینا');
+  check('onboarding: no age field, birth date selects instead', (await page.locator('#ag').count()) === 0 && (await page.locator('#ob-birth-d').count()) === 1);
+  await page.getByRole('radio', { name: /زن/ }).click();
+  check('onboarding: continue needs a birth date', await page.getByRole('button', { name: 'ادامه' }).isDisabled());
+  await page.selectOption('#ob-birth-d', '14');
+  await page.selectOption('#ob-birth-m', '6');
+  await page.selectOption('#ob-birth-y', '1376');
+  await page.fill('#pt', 'رضا');
+  await shot('01b-about');
   const fs16 = await page.$eval('#nm', (e) => getComputedStyle(e).fontSize);
   check('inputs are 16px (no iOS focus zoom)', fs16 === '16px', fs16);
   const vp = await page.$eval('meta[name=viewport]', (e) => e.content);
   check('viewport blocks zoom', vp.includes('maximum-scale=1'), vp);
-  await page.getByRole('radio', { name: /زن/ }).click();
   await page.getByRole('button', { name: 'ادامه' }).click();
+  await page.waitForTimeout(400);
+  check('onboarding: no personal letter for other profiles', (await page.locator('.lt-root').count()) === 0);
   await page.getByRole('button', { name: '۷ روز پیش' }).click();
   await page.getByRole('button', { name: 'ادامه' }).click();
   await page.getByRole('button', { name: 'ادامه' }).click();
@@ -114,10 +125,57 @@ const check = (name, ok, extra = '') => { results.push({ name, ok: !!ok, extra }
   await dl.saveAs(backupPath);
   const bk = JSON.parse(fs.readFileSync(backupPath, 'utf8'));
   check('backup file name', /^Tasky-backup-14\d\d-\d\d-\d\d\.json$/.test(dl.suggestedFilename()), dl.suggestedFilename());
-  check('backup contains tasks and no PIN', bk.app === 'tasky' && bk.version === (process.env.VERSION_ASCII || '2.1.3') && bk.data.tasks.length === 2 && !bk.data.settings.pin);
+  check('backup contains tasks and no PIN', bk.app === 'tasky' && bk.version === (process.env.VERSION_ASCII || '2.2.0') && bk.data.tasks.length === 2 && !bk.data.settings.pin);
   await page.waitForTimeout(400);
   t = await body();
   check('profile shows last successful backup date', t.includes('آخرین فایل پشتیبان'));
+  check('profile: my info with birth date, age and partner', t.includes('اطلاعات من') && t.includes('متولد ۱۴ شهریور ۱۳۷۶') && t.includes('عزیزت: رضا'), (t.match(/متولد[^\n]*/) || [''])[0]);
+  check('backup has birth date and partner, no age', bk.data.profile.birth.jy === 1376 && bk.data.profile.partner === 'رضا' && bk.data.profile.age === undefined);
+  check('profile: no personal letter entry for other profiles', !t.includes('نامه‌ی'));
+
+  // iPhone-style save: share sheet with the one-time "Tasky" folder guide
+  await page.evaluate(() => {
+    window.__shared = [];
+    navigator.canShare = () => true;
+    navigator.share = async (d) => { window.__shared.push(d.files.map((f) => f.name)); };
+  });
+  await page.getByRole('button', { name: 'ذخیره در پوشه‌ی Tasky' }).click();
+  await page.getByRole('dialog', { name: /پوشه‌ی «Tasky»/ }).waitFor({ timeout: 5000 });
+  await shot('06b-folder-guide');
+  const guideText = await page.getByRole('dialog', { name: /پوشه‌ی «Tasky»/ }).innerText();
+  check('folder guide: explains Save to Files + Tasky folder', guideText.includes('ذخیره در فایل‌ها') && guideText.includes('Tasky'));
+  await page.getByRole('checkbox').check();
+  await page.getByRole('button', { name: 'فهمیدم، ذخیره کن' }).click();
+  await page.waitForTimeout(400);
+  let shared = await page.evaluate(() => window.__shared);
+  check('folder guide: share sheet opens with the backup file', shared.length === 1 && /^Tasky-backup-/.test(shared[0][0]), JSON.stringify(shared));
+  await page.getByRole('button', { name: 'ذخیره در پوشه‌ی Tasky' }).click();
+  await page.waitForTimeout(400);
+  shared = await page.evaluate(() => window.__shared);
+  check('folder guide: not shown again after "don\'t show again"', shared.length === 2 && (await page.getByRole('dialog', { name: /پوشه‌ی «Tasky»/ }).count()) === 0);
+
+  // Share my progress
+  await nav('امروز').click();
+  await page.waitForTimeout(400);
+  await page.getByRole('link', { name: /اشتراک پیشرفت من/ }).click();
+  await page.locator('img.story-img').waitFor({ timeout: 10000 });
+  await page.waitForTimeout(500);
+  await shot('06c-share-day');
+  const story = await page.evaluate(async () => {
+    const img = document.querySelector('img.story-img');
+    return { w: img.naturalWidth, h: img.naturalHeight, src: img.src.slice(0, 5) };
+  });
+  check('share: story image 1080×1920 generated', story.w === 1080 && story.h === 1920 && story.src === 'blob:', JSON.stringify(story));
+  await page.getByRole('tab', { name: 'این هفته' }).click();
+  await page.waitForTimeout(900);
+  await shot('06d-share-week');
+  await page.getByRole('button', { name: 'اشتراک‌گذاری' }).click();
+  await page.waitForTimeout(400);
+  shared = await page.evaluate(() => window.__shared);
+  check('share: story goes to the share sheet as a PNG', shared.length === 3 && /^Tasky-story-14\d\d-\d\d-\d\d\.png$/.test(shared[2][0]), JSON.stringify(shared[2]));
+  await page.evaluate(() => { delete navigator.canShare; delete navigator.share; });
+  await nav('پروفایل').click();
+  await page.waitForTimeout(400);
 
   // ---------- Period data + dashboard ----------
   await page.evaluate(async () => {
@@ -188,14 +246,14 @@ const check = (name, ok, extra = '') => { results.push({ name, ok: !!ok, extra }
     const vOrig = fs.readFileSync(vPath, 'utf8');
     try {
       const v = JSON.parse(vOrig);
-      v.version = '2.2.0';
+      v.version = '2.3.0';
       v.build = 'abcdef1';
-      v.releases = [{ version: '2.2.0', date: '1405-09-20', dataRisk: true, notes: ['تست تغییر ساختار اطلاعات'] }, ...v.releases];
+      v.releases = [{ version: '2.3.0', date: '1405-09-20', dataRisk: true, notes: ['تست تغییر ساختار اطلاعات'] }, ...v.releases];
       fs.writeFileSync(vPath, JSON.stringify(v));
-      fs.writeFileSync(swPath, swOrig.replace(/tasky-[0-9.]+-[0-9a-f]+/, 'tasky-2.2.0-abcdef1'));
+      fs.writeFileSync(swPath, swOrig.replace(/tasky-[0-9.]+-[0-9a-f]+/, 'tasky-2.3.0-abcdef1'));
       await page.goto(BASE + '#/today');
       await page.evaluate(async () => { const r = await navigator.serviceWorker.getRegistration(); await r?.update(); });
-      await page.getByText('نسخه‌ی ۲.۲.۰ آماده‌ست').waitFor({ timeout: 20000 });
+      await page.getByText('نسخه‌ی ۲.۳.۰ آماده‌ست').waitFor({ timeout: 20000 });
       check('update: banner announces new version', true);
       await page.getByRole('button', { name: 'جزئیات' }).click();
       await shot('13-update-sheet');
@@ -209,7 +267,7 @@ const check = (name, ok, extra = '') => { results.push({ name, ok: !!ok, extra }
       await Promise.all([page.waitForEvent('load', { timeout: 15000 }), upd.click()]);
       await page.waitForTimeout(1500);
       const active = await page.evaluate(async () => (await caches.keys()).join(','));
-      check('update: new build activated after tap', active.includes('tasky-2.2.0-abcdef1'), active);
+      check('update: new build activated after tap', active.includes('tasky-2.3.0-abcdef1'), active);
     } finally {
       fs.writeFileSync(swPath, swOrig);
       fs.writeFileSync(vPath, vOrig);

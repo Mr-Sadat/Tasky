@@ -6,7 +6,7 @@ import { BackupService, CalendarExport, LockService, Quote, QuotesService } from
 import { AutoBackupService } from '../core/system';
 import { MONTHS, fa, formatLong, formatShort, jalaliOfKey, todayKey, faDigits } from '../core/jalali';
 import { OccasionKind, PHASE_INFO, PersonalOccasion, uid } from '../core/models';
-import { STAGES, Snapshot, nextOccurrence, stageOf } from '../core/logic';
+import { STAGES, Snapshot, ageOf, nextOccurrence, stageOf } from '../core/logic';
 import { cycleNow } from '../core/cycle';
 import { APP_VERSION, buildLabel } from '../core/version';
 import { IconComponent, ModeSwitchComponent, Ui } from '../shared/ui';
@@ -14,11 +14,15 @@ import { Confirm } from '../shared/confirm';
 import { JavanehComponent } from '../avatars/javaneh.component';
 import { MahgolComponent } from '../avatars/mahgol.component';
 import { LockComponent } from './lock.component';
+import { BirthComponent } from '../shared/birth.component';
+import { FileSaver } from '../core/files';
+import { PersonalLetter } from '../core/personal-letter';
+import { JalaliDate } from '../core/models';
 
 /** Profile: shared structure; Tasky-only and Period-only sections switch with the mode. */
 @Component({
   selector: 'tk-profile',
-  imports: [FormsModule, RouterLink, IconComponent, ModeSwitchComponent, JavanehComponent, MahgolComponent, LockComponent],
+  imports: [FormsModule, RouterLink, IconComponent, BirthComponent, ModeSwitchComponent, JavanehComponent, MahgolComponent, LockComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (settingPin()) {
@@ -134,6 +138,24 @@ import { LockComponent } from './lock.component';
 
       <!-- ===== Shared ===== -->
       <section class="list">
+        <div class="list-head">اطلاعات من</div>
+        <button type="button" class="list-row" (click)="editMe()">
+          <tk-icon name="user" [size]="20" />
+          <span class="grow">{{ store.profile()?.name }}
+            <div class="muted">{{ meLine() }}</div>
+          </span>
+          <tk-icon name="left" [size]="16" />
+        </button>
+        @if (letter.content(); as l) {
+          <button type="button" class="list-row" (click)="letter.reread()">
+            <tk-icon name="heart" [size]="20" style="color: #b23a55" />
+            <span class="grow">{{ l.label }}</span>
+            <tk-icon name="left" [size]="16" />
+          </button>
+        }
+      </section>
+
+      <section class="list">
         <div class="list-head">امنیت</div>
         <button type="button" class="list-row" (click)="settingPin.set(true)"><tk-icon name="lock" [size]="20" /><span class="grow">{{ store.settings().pin ? 'تغییر رمز' : 'تنظیم رمز ۴ رقمی' }}</span></button>
         @if (store.settings().pin) {
@@ -161,6 +183,17 @@ import { LockComponent } from './lock.component';
           </select>
         </div>
         <div class="list-row muted" style="line-height: 1.8; display: block">{{ lastBackup() }}</div>
+        @if (files.canPickFolder) {
+          <div class="list-row">
+            <tk-icon name="folder" [size]="18" />
+            <span class="grow small">{{ folderLabel() }}</span>
+            @if (folderLabel() !== noFolder) {
+              <button type="button" class="btn btn-soft btn-sm" style="height: 34px" (click)="changeFolder()">تغییر پوشه</button>
+            }
+          </div>
+        } @else if (store.settings().folderGuideDismissed) {
+          <button type="button" class="list-row small" (click)="store.patchSettings({ folderGuideDismissed: false })"><tk-icon name="folder" [size]="18" />نمایش دوباره‌ی راهنمای پوشه‌ی Tasky</button>
+        }
         <div class="grid-2" style="padding: 4px 14px 12px">
           <button type="button" class="btn btn-primary btn-sm" (click)="backupNow()"><tk-icon name="download" [size]="17" />ذخیره در پوشه‌ی Tasky</button>
           <button type="button" class="btn btn-ghost btn-sm" (click)="file.click()"><tk-icon name="upload" [size]="17" />بازیابی از فایل</button>
@@ -244,6 +277,27 @@ import { LockComponent } from './lock.component';
         }
       </div>
     }
+    @if (me(); as m) {
+      <div class="backdrop" (click)="me.set(null)"></div>
+      <div class="sheet" role="dialog" aria-modal="true" aria-label="اطلاعات من">
+        <span class="grab" aria-hidden="true"></span>
+        <h2 class="h1" style="font-size: 18px">اطلاعات من</h2>
+        <div>
+          <label class="label" for="me-n">نام</label>
+          <input id="me-n" class="field" [(ngModel)]="m.name" maxlength="30" />
+        </div>
+        <div>
+          <span class="label">تاریخ تولد</span>
+          <tk-birth [(value)]="meBirth" id="me-birth" />
+        </div>
+        <div>
+          <label class="label" for="me-p">نام همسر یا عزیزت (اختیاری)</label>
+          <input id="me-p" class="field" [(ngModel)]="m.partner" maxlength="30" placeholder="مثلاً: احمد" />
+          <div class="muted" style="margin-top: 6px; line-height: 1.8">بعضی پیام‌های دلگرمی حالت پریود با این نام شخصی می‌شود. خالی بگذاری، پیام‌های عمومی را می‌بینی.</div>
+        </div>
+        <button type="button" class="btn btn-primary btn-block" [disabled]="!m.name.trim() || savingMe()" (click)="saveMe(m)">ذخیره</button>
+      </div>
+    }
   `,
 })
 export class ProfileComponent {
@@ -269,6 +323,24 @@ export class ProfileComponent {
   ];
 
   readonly settingPin = signal(false);
+  readonly letter = inject(PersonalLetter);
+  readonly files = inject(FileSaver);
+  readonly noFolder = 'پوشه‌ی ذخیره هنوز انتخاب نشده؛ با اولین پشتیبان انتخابش می‌کنی.';
+  readonly folderLabel = signal(this.noFolder);
+  readonly me = signal<{ name: string; partner: string } | null>(null);
+  readonly meBirth = signal<JalaliDate | undefined>(undefined);
+  readonly savingMe = signal(false);
+  readonly meLine = computed(() => {
+    const p = this.store.profile();
+    if (!p) return '';
+    const parts: string[] = [];
+    if (p.birth) parts.push('متولد ' + fa(p.birth.jd) + ' ' + MONTHS[p.birth.jm - 1] + ' ' + fa(p.birth.jy));
+    else parts.push('تاریخ تولد را وارد کن');
+    const a = ageOf(p, jalaliOfKey(this.store.today()));
+    if (a !== null) parts.push(fa(a) + ' سال');
+    if (p.partner) parts.push('عزیزت: ' + p.partner);
+    return parts.join(' · ');
+  });
   readonly occ = signal<PersonalOccasion | null>(null);
   readonly isNewOcc = signal(false);
   readonly quote = signal<Quote | null>(null);
@@ -296,6 +368,7 @@ export class ProfileComponent {
   });
 
   constructor() {
+    if (this.files.canPickFolder) this.loadFolder();
     effect(() => {
       if (!this.quotes.loaded()) return;
       const period = this.isPeriod();
@@ -316,6 +389,43 @@ export class ProfileComponent {
     return this.dateOf(s.at) + ' · نسخه‌ی ' + faDigits(s.version);
   }
 
+  private async loadFolder(): Promise<void> {
+    const n = await this.files.folderName('backup');
+    this.folderLabel.set(n ? 'پشتیبان‌ها مستقیم در پوشه‌ی «' + n + '» ذخیره می‌شوند.' : this.noFolder);
+  }
+
+  async changeFolder(): Promise<void> {
+    await this.files.forgetFolder('backup');
+    await this.loadFolder();
+    this.ui.say('دفعه‌ی بعد که پشتیبان بگیری، پوشه را دوباره انتخاب می‌کنی.');
+  }
+
+  editMe(): void {
+    const p = this.store.profile();
+    if (!p) return;
+    this.meBirth.set(p.birth);
+    this.me.set({ name: p.name, partner: p.partner ?? '' });
+  }
+
+  async saveMe(m: { name: string; partner: string }): Promise<void> {
+    const p = this.store.profile();
+    if (!p) return;
+    const partner = m.partner.trim();
+    const next = { ...p, name: m.name.trim(), birth: this.meBirth() ?? p.birth };
+    if (partner) next.partner = partner;
+    else delete next.partner;
+    if (next.birth) delete next.age;
+    this.store.setProfile(next);
+    if ((p.partner ?? '') !== partner || p.name !== next.name) this.quotes.resetDaily();
+    this.savingMe.set(true);
+    try {
+      this.me.set(null);
+      if (!(await this.letter.maybeShow())) this.ui.say('ذخیره شد.');
+    } finally {
+      this.savingMe.set(false);
+    }
+  }
+
   adjust(k: 'cycleLength' | 'periodLength', d: number): void {
     const p = { ...this.store.periodSettings() };
     p[k] = k === 'cycleLength' ? Math.max(18, Math.min(45, p[k] + d)) : Math.max(2, Math.min(10, p[k] + d));
@@ -330,8 +440,9 @@ export class ProfileComponent {
   async backupNow(): Promise<void> {
     const ok = await this.backup.download();
     if (ok) {
+      if (this.files.canPickFolder) this.loadFolder();
       await this.backups.run(true);
-      this.ui.say('پشتیبان ذخیره شد.');
+      this.ui.say(this.backup.lastResult() === 'folder' ? 'پشتیبان در پوشه‌ی Tasky ذخیره شد.' : 'پشتیبان ذخیره شد.');
     }
   }
 

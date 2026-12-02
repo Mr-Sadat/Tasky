@@ -4,8 +4,10 @@ import { FormsModule } from '@angular/forms';
 import { Store } from '../core/store.service';
 import { LockService } from '../core/services';
 import { AutoBackupService } from '../core/system';
-import { Gender } from '../core/models';
-import { addDays, fa, todayKey, toAsciiDigits, faDigits } from '../core/jalali';
+import { Gender, JalaliDate } from '../core/models';
+import { BirthComponent } from '../shared/birth.component';
+import { PersonalLetter } from '../core/personal-letter';
+import { addDays, fa, todayKey, faDigits } from '../core/jalali';
 import { IconComponent, Ui } from '../shared/ui';
 import { JDateComponent } from '../shared/jdate.component';
 import { JavanehComponent } from '../avatars/javaneh.component';
@@ -15,7 +17,7 @@ import { APP_VERSION } from '../core/version';
 
 @Component({
   selector: 'tk-onboarding',
-  imports: [FormsModule, IconComponent, JDateComponent, JavanehComponent, MahgolComponent, LockComponent],
+  imports: [FormsModule, IconComponent, BirthComponent, JDateComponent, JavanehComponent, MahgolComponent, LockComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (settingPin()) {
@@ -36,10 +38,13 @@ import { APP_VERSION } from '../core/version';
 
       @switch (stepName()) {
         @case ('welcome') {
-          <div class="col center" style="align-items: center; margin-top: 4vh; gap: 14px">
-            <tk-javaneh [stage]="2" mood="happy" [size]="170" [autoTime]="false" />
-            <h1 class="h1" style="font-size: 30px">تسکی</h1>
-            <p class="sub" style="line-height: 1.9; max-width: 320px; margin: 0">برنامه‌ریز روزانه‌ی فارسی با تقویم جلالی، یادآور مناسبت‌ها و همراه چرخه‌ی قاعدگی. همه‌چیز فقط روی گوشی خودت ذخیره می‌شه.</p>
+          <div class="col center" style="align-items: center; margin-top: 3vh; gap: 12px">
+            <tk-javaneh [stage]="2" mood="happy" [size]="150" [autoTime]="false" />
+            <h1 class="h1" style="font-size: 28px">به تسکی خوش آمدی</h1>
+            <p class="welcome-p" style="font-size: 16px; color: var(--text)">تسکی فقط یک فهرست کار نیست؛ همراهی کوچک و آرام است که کنارت می‌ماند.</p>
+            <p class="welcome-p">کمک می‌کند روزهایت را سامان بدهی، کارهای کوچک را ببینی و برایشان خوشحال شوی، و یادت نرود که مراقبت از خودت هم یکی از مهم‌ترین کارهای هر روز است.</p>
+            <p class="welcome-p">این‌جا قرار نیست همه‌چیز بی‌نقص باشد؛ قرار است هر روز کمی سبک‌تر، و کمی مهربان‌تر با خودت، پیش بروی.</p>
+            <div class="muted">همه‌ی داده‌هایت فقط روی گوشی خودت می‌ماند.</div>
           </div>
           @if (!standalone()) {
             <div class="card warn col" style="gap: 8px">
@@ -53,7 +58,7 @@ import { APP_VERSION } from '../core/version';
             </div>
           }
           <div class="grow"></div>
-          <button class="btn btn-primary btn-block" type="button" (click)="next()">شروع</button>
+          <button class="btn btn-primary btn-block" type="button" (click)="next()">شروع کنیم</button>
           <button class="btn btn-ghost btn-block" type="button" (click)="file.click()">بازیابی از فایل پشتیبان</button>
           <input #file type="file" accept="application/json,.json" class="sr-only" (change)="restore($event)" />
           <div class="muted center">نسخه‌ی {{ faV(version) }}</div>
@@ -63,34 +68,39 @@ import { APP_VERSION } from '../core/version';
           <div class="row" style="gap: 14px">
             <tk-javaneh [stage]="1" [size]="70" [autoTime]="false" />
             <div>
-              <h1 class="h1">بیا آشنا شیم</h1>
-              <div class="sub">فقط روی گوشی خودت ذخیره می‌شه.</div>
+              <h1 class="h1">کمی از خودت بگو</h1>
+              <div class="sub">تا تسکی بتواند با تو مثل یک دوست حرف بزند.</div>
             </div>
           </div>
           <div>
-            <label class="label" for="nm">اسمت چیه؟</label>
-            <input id="nm" class="field" [(ngModel)]="name" autocomplete="given-name" maxlength="30" />
+            <label class="label" for="nm">نام</label>
+            <input id="nm" class="field" [(ngModel)]="name" autocomplete="given-name" maxlength="30" placeholder="نامت را بنویس" />
           </div>
           <div>
-            <label class="label" for="ag">سن</label>
-            <input id="ag" class="field" inputmode="numeric" [(ngModel)]="ageText" maxlength="3" />
+            <span class="label">تاریخ تولد</span>
+            <tk-birth [(value)]="birth" id="ob-birth" />
           </div>
           <div>
             <span class="label">جنسیت</span>
             <div class="grid-2" role="radiogroup" aria-label="جنسیت">
-              <button type="button" role="radio" class="chip" style="height: 84px; flex-direction: column; font-size: 15px"
+              <button type="button" role="radio" class="chip" style="height: 64px; font-size: 15px"
                       [class.on]="gender() === 'female'" [attr.aria-checked]="gender() === 'female'" (click)="gender.set('female')">
-                <span style="font-size: 22px; color: #FB7185">♀</span>زن</button>
-              <button type="button" role="radio" class="chip" style="height: 84px; flex-direction: column; font-size: 15px"
+                <span style="font-size: 20px; color: #FB7185">♀</span>زن</button>
+              <button type="button" role="radio" class="chip" style="height: 64px; font-size: 15px"
                       [class.on]="gender() === 'male'" [attr.aria-checked]="gender() === 'male'" (click)="gender.set('male')">
-                <span style="font-size: 22px; color: #60A5FA">♂</span>مرد</button>
+                <span style="font-size: 20px; color: #60A5FA">♂</span>مرد</button>
             </div>
             @if (gender() === 'female') {
-              <div class="muted" style="margin-top: 8px">حالت پریود هم برات فعال می‌شه و با کلید بالای صفحه بین دو حالت جابه‌جا می‌شی.</div>
+              <div class="muted" style="margin-top: 8px">حالت پریود هم برایت فعال می‌شود و با کلید بالای صفحه بین دو حالت جابه‌جا می‌شوی.</div>
             }
           </div>
+          <div class="card soft col" style="gap: 6px; border: 1.5px dashed var(--line)">
+            <label class="label" for="pt" style="margin: 0">نام همسر یا عزیزت <span class="muted" style="font-weight: 400">(اختیاری)</span></label>
+            <input id="pt" class="field" [(ngModel)]="partner" maxlength="30" placeholder="مثلاً: احمد" />
+            <div class="muted" style="line-height: 1.8">اگر بنویسی، بعضی پیام‌های دلگرمی تسکی با نام او شخصی می‌شود. هر وقت خواستی، از پروفایل عوضش کن یا پاکش کن.</div>
+          </div>
           <div class="grow"></div>
-          <button class="btn btn-primary btn-block" type="button" [disabled]="!aboutValid()" (click)="next()">ادامه</button>
+          <button class="btn btn-primary btn-block" type="button" [disabled]="!aboutValid() || checking()" (click)="next()">ادامه</button>
         }
 
         @case ('cycle') {
@@ -184,13 +194,16 @@ export class OnboardingComponent {
   private lock = inject(LockService);
   private router = inject(Router);
   private ui = inject(Ui);
+  private letters = inject(PersonalLetter);
   readonly fa = fa;
   readonly faV = faDigits;
   readonly version = APP_VERSION;
 
   readonly step = signal(0);
   name = '';
-  ageText = '';
+  partner = '';
+  readonly birth = signal<JalaliDate | undefined>(undefined);
+  readonly checking = signal(false);
   readonly gender = signal<Gender | null>(null);
   readonly lastStart = signal(todayKey());
   readonly cycleLen = signal(28);
@@ -213,8 +226,7 @@ export class OnboardingComponent {
   readonly ios = signal(/iPad|iPhone|iPod/.test(navigator.userAgent));
 
   aboutValid(): boolean {
-    const age = +toAsciiDigits(this.ageText);
-    return this.name.trim().length > 0 && !!this.gender() && age >= 8 && age <= 110;
+    return this.name.trim().length > 0 && !!this.gender() && !!this.birth();
   }
 
   notifyLabel(): string {
@@ -235,15 +247,23 @@ export class OnboardingComponent {
     return Math.max(a, Math.min(b, v));
   }
 
-  next(): void {
+  async next(): Promise<void> {
     if (this.stepName() === 'about') {
+      const partner = this.partner.trim();
       this.store.setProfile({
         name: this.name.trim(),
-        age: +toAsciiDigits(this.ageText),
+        birth: this.birth(),
+        ...(partner ? { partner } : {}),
         gender: this.gender()!,
         createdAt: new Date().toISOString(),
         onboarded: false,
       });
+      this.checking.set(true);
+      try {
+        await this.letters.maybeShow();
+      } finally {
+        this.checking.set(false);
+      }
     }
     if (this.stepName() === 'cycle') {
       this.store.setPeriodSettings({ cycleLength: this.cycleLen(), periodLength: this.periodLen() });

@@ -62,9 +62,20 @@ export interface PersonalOccasion {
   remindDays: number[]; // e.g. [7, 3, 1]
 }
 
+export interface JalaliDate {
+  jy: number;
+  jm: number;
+  jd: number;
+}
+
 export interface Profile {
   name: string;
-  age: number;
+  /** Legacy (≤ 2.1): age typed at onboarding. Newer profiles store `birth` instead. */
+  age?: number;
+  /** Date of birth (Jalali). */
+  birth?: JalaliDate;
+  /** Optional name of the user's partner / loved one, used in some encouragement messages. */
+  partner?: string;
   gender: Gender;
   createdAt: string;
   onboarded: boolean;
@@ -86,6 +97,10 @@ export interface Settings {
   lastSnapshotHash?: string;
   lastExportHash?: string;
   backupFailedAt?: string;
+  /** Personal letter unlocked on this profile (key = derived AES key, hex). */
+  letter?: { k: string; seenAt: string };
+  /** Saving files: the one-time "Tasky folder" guide was dismissed. */
+  folderGuideDismissed?: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {

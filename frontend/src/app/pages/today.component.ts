@@ -1,3 +1,4 @@
+import { yourWord } from '../core/logic';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Store } from '../core/store.service';
@@ -41,6 +42,9 @@ import { JavanehComponent, JavanehMood } from '../avatars/javaneh.component';
             <div style="font-size: 16px; font-weight: 800">امروز هنوز کاری ثبت نکردی</div>
           }
           <div style="font-size: 12.5px; opacity: .85; margin-top: 3px">{{ heroLine() }}</div>
+          @if (tasks().length) {
+            <a routerLink="/share" class="hero-share"><tk-icon name="share" [size]="14" /> اشتراک پیشرفت من</a>
+          }
         </div>
       </section>
 
@@ -206,7 +210,7 @@ export class TodayComponent {
   readonly heroLine = computed(() => {
     const s = this.streak();
     const st = this.stage();
-    if (s >= 2) return fa(s) + ' روز پیاپی فعال بودی — ' + st.title + 'ت داره بزرگ می‌شه!';
+    if (s >= 2) return fa(s) + ' روز پیاپی فعال بودی — ' + yourWord(st.title) + ' داره بزرگ می‌شه!';
     if (st.next !== null) return fa(st.next - this.store.progress().totalDone) + ' کار دیگه تا مرحله‌ی بعد جوانه';
     return 'جوانه‌ات یه درخت کامل شده!';
   });

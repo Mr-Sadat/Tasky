@@ -2,6 +2,7 @@ import { Injectable, computed, inject, signal } from '@angular/core';
 import { Store } from './store.service';
 import { APP_VERSION, BUILD_SHA, Release, compareVersions, pendingReleases } from './version';
 import { Snapshot, autoSnapshot, exportDue } from './logic';
+import { BackupService } from './services';
 
 // =====================================================================
 // App updates: a new build installs in the background; the user decides when to switch.
@@ -87,6 +88,7 @@ export class UpdateService {
 @Injectable({ providedIn: 'root' })
 export class AutoBackupService {
   private store = inject(Store);
+  private backup = inject(BackupService);
   readonly list = signal<Snapshot[]>([]);
   readonly failed = signal(false);
   private tick = signal(0);
@@ -124,6 +126,8 @@ export class AutoBackupService {
       this.list.set(next);
       this.failed.set(false);
       this.store.patchSettings({ lastSnapshotAt: next[0].at, lastSnapshotHash: hash, backupFailedAt: undefined });
+      // Where the phone allows it (Android/Chrome with a chosen folder), also write the file into "Tasky".
+      if (this.exportDue()) await this.backup.saveQuietly();
       return true;
     } catch (e) {
       console.error('auto backup failed', e);

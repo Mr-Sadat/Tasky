@@ -7,6 +7,8 @@ import { addDays, fa, formatLong, formatShort, jalaliOfKey, todayKey } from '../
 import { computeStats, cycleNow, periodLengthOf, sortCycles, symptomHeat } from '../core/cycle';
 import { IconComponent, Ui } from '../shared/ui';
 import { ReportData, buildReportPdf } from '../core/report-pdf';
+import { ageOf } from '../core/logic';
+import { FileSaver } from '../core/files';
 
 /** One-page, printable report for a gynecologist. "Print" on iPhone/Android saves it as PDF. */
 @Component({
@@ -50,7 +52,7 @@ import { ReportData, buildReportPdf } from '../core/report-pdf';
 
         <table style="width: 100%; margin-top: 12px; border-collapse: collapse">
           <tr><td style="color: #6b5560; width: 34%">نام</td><td class="b">{{ store.profile()?.name }}</td></tr>
-          <tr><td style="color: #6b5560">سن</td><td class="b">{{ fa(store.profile()?.age ?? '') }} سال</td></tr>
+          <tr><td style="color: #6b5560">سن</td><td class="b">{{ ageText() }}</td></tr>
           <tr><td style="color: #6b5560">بازه‌ی گزارش</td><td>{{ coverage() }}</td></tr>
         </table>
 
@@ -140,6 +142,11 @@ export class PeriodReportPrintComponent {
   readonly lastStart = computed(() => (this.now().start ? formatShort(this.now().start!) + ' ' + fa(jalaliOfKey(this.now().start!).jy) : '—'));
   readonly nextStart = computed(() => (this.now().nextStart ? 'حدود ' + formatShort(this.now().nextStart!) : '—'));
 
+  readonly ageText = computed(() => {
+    const a = ageOf(this.store.profile(), jalaliOfKey(this.store.today()));
+    return a === null ? '—' : fa(a) + ' سال';
+  });
+
   readonly coverage = computed(() => {
     const c = sortCycles(this.store.cycles());
     if (!c.length) return '—';
@@ -198,7 +205,7 @@ export class PeriodReportPrintComponent {
     const s = this.stats();
     return {
       name: this.store.profile()?.name ?? '',
-      age: fa(this.store.profile()?.age ?? '') + ' سال',
+      age: this.ageText(),
       generated: formatLong(this.today),
       generatedG: this.todayG,
       coverage: this.coverage(),
@@ -217,6 +224,8 @@ export class PeriodReportPrintComponent {
   }
 
   /** Step 1: render the PDF (async). Step 2 (sharePdf) runs inside its own tap, as iOS requires. */
+  private files = inject(FileSaver);
+
   async makePdf(): Promise<void> {
     this.busy.set(true);
     try {
@@ -237,22 +246,9 @@ export class PeriodReportPrintComponent {
   async sharePdf(): Promise<void> {
     const f = this.pdf();
     if (!f) return;
-    const nav = navigator as Navigator & { canShare?: (d: unknown) => boolean };
-    if (nav.canShare?.({ files: [f] })) {
-      try {
-        await navigator.share({ files: [f], title: f.name });
-        return;
-      } catch (e) {
-        if ((e as Error).name === 'AbortError') return;
-      }
-    }
-    const a = document.createElement('a');
-    a.href = this.pdfUrl();
-    a.download = f.name;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    this.ui.say('PDF دانلود شد.');
+    const r = await this.files.save(f, 'report');
+    if (r === 'folder') this.ui.say('گزارش در پوشه‌ی Tasky Reports ذخیره شد.');
+    else if (r === 'downloaded') this.ui.say('PDF دانلود شد.');
   }
 
   print(): void {
