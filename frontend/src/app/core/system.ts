@@ -102,7 +102,11 @@ export class AutoBackupService {
     this.list.set(await this.store.snapshots());
     this.failed.set(!!this.store.settings().backupFailedAt);
     await this.run();
-    setInterval(() => this.run(), 60 * 60000);
+    // Re-check regularly and when the app goes to the background (a good moment to save).
+    setInterval(() => this.run(), 10 * 60000);
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) this.run();
+    });
   }
 
   /** Takes a snapshot if one is due (or `force`) and the data changed. */

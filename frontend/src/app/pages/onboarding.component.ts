@@ -3,6 +3,7 @@ import { Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { Store } from '../core/store.service';
 import { LockService } from '../core/services';
+import { AutoBackupService } from '../core/system';
 import { Gender } from '../core/models';
 import { addDays, fa, todayKey, toAsciiDigits, faDigits } from '../core/jalali';
 import { IconComponent, Ui } from '../shared/ui';
@@ -263,9 +264,12 @@ export class OnboardingComponent {
     this.ui.say('رمز تنظیم شد.');
   }
 
+  private backups = inject(AutoBackupService);
+
   async finish(): Promise<void> {
     this.store.patchSettings({ mode: 'tasky' });
     await this.store.finishOnboarding();
+    await this.backups.run();
     this.router.navigateByUrl('/today');
   }
 
