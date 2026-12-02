@@ -105,7 +105,7 @@ export class ModeSwitchComponent {
   template: `
     <nav class="nav no-print" aria-label="منوی اصلی">
       @if (store.mode() === 'period') {
-        <a routerLink="/period" routerLinkActive="on" [routerLinkActiveOptions]="{ exact: true }"><tk-icon name="cycle" />چرخه من</a>
+        <a routerLink="/period" routerLinkActive="on" [routerLinkActiveOptions]="{ exact: true }"><tk-icon name="chart" />داشبورد</a>
         <a routerLink="/period/calendar" routerLinkActive="on"><tk-icon name="calendar" />تقویم</a>
         <button class="fab" type="button" aria-label="ثبت حال امروز" (click)="checkin()"><tk-icon name="plus" [size]="26" [stroke]="3" /></button>
         <a routerLink="/period/reports" routerLinkActive="on"><tk-icon name="report" />گزارش‌ها</a>

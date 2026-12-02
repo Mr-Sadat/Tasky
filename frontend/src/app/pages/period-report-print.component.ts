@@ -1,11 +1,12 @@
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { Store } from '../core/store.service';
 import { FLOWS, Phase } from '../core/models';
 import { addDays, fa, formatLong, formatShort, jalaliOfKey, todayKey } from '../core/jalali';
 import { computeStats, cycleNow, periodLengthOf, sortCycles, symptomHeat } from '../core/cycle';
-import { IconComponent } from '../shared/ui';
+import { IconComponent, Ui } from '../shared/ui';
+import { ReportData, buildReportPdf } from '../core/report-pdf';
 
 /** One-page, printable report for a gynecologist. "Print" on iPhone/Android saves it as PDF. */
 @Component({
@@ -13,13 +14,31 @@ import { IconComponent } from '../shared/ui';
   imports: [FormsModule, IconComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="no-print row" style="position: sticky; top: 0; z-index: 5; padding: calc(env(safe-area-inset-top) + 10px) 14px 10px; background: var(--bg); gap: 8px">
-      <button class="icon-btn" type="button" aria-label="بازگشت" (click)="back()"><tk-icon name="right" [size]="18" /></button>
-      <span class="grow b">گزارش برای پزشک</span>
-      <button class="btn btn-primary btn-sm" type="button" (click)="print()"><tk-icon name="share" [size]="17" /> PDF / چاپ</button>
+    <div class="no-print" style="position: sticky; top: 0; z-index: 5; padding: calc(env(safe-area-inset-top) + 10px) 14px 10px; background: var(--bg)">
+      <div class="row" style="gap: 8px">
+        <button class="icon-btn" type="button" aria-label="بازگشت" (click)="back()"><tk-icon name="right" [size]="18" /></button>
+        <span class="grow b">گزارش برای پزشک</span>
+        @if (!pdf()) {
+          <button class="btn btn-primary btn-sm" type="button" [disabled]="busy()" (click)="makePdf()">
+            <tk-icon name="report" [size]="17" /> {{ busy() ? 'در حال ساخت…' : 'ساخت PDF' }}
+          </button>
+        }
+      </div>
+      @if (pdf(); as f) {
+        <div class="card row" style="margin-top: 10px; gap: 8px; background: var(--accent-soft)">
+          <tk-icon name="check" [size]="20" style="color: var(--accent)" />
+          <div class="grow small"><b>PDF آماده‌ست</b><div class="muted">{{ f.name }} · {{ sizeLabel() }}</div></div>
+          <button class="btn btn-primary btn-sm" type="button" (click)="sharePdf()"><tk-icon name="share" [size]="17" /> ذخیره / ارسال</button>
+        </div>
+        <div class="row small" style="gap: 14px; margin-top: 8px; justify-content: center">
+          <a [href]="pdfUrl()" target="_blank" rel="noopener" style="color: var(--accent)">نمایش PDF</a>
+          <button type="button" style="background: none; border: 0; color: var(--sub); padding: 0" (click)="print()">چاپ مستقیم</button>
+          <button type="button" style="background: none; border: 0; color: var(--sub); padding: 0" (click)="pdf.set(null)">ساخت دوباره</button>
+        </div>
+      }
     </div>
 
-    <div class="print-page" style="padding: 12px 14px calc(env(safe-area-inset-bottom) + 24px)">
+    <div class="print-page" style="padding: 12px 14px calc(env(safe-area-inset-bottom) + 110px)">
       <article style="background: #fff; color: #1f1720; border-radius: 16px; padding: 22px 18px; font-size: 12.5px; line-height: 1.8; box-shadow: 0 2px 12px rgba(0,0,0,.06)">
         <div class="between" style="border-bottom: 2px solid #E11D48; padding-bottom: 10px; align-items: flex-end">
           <div>
@@ -166,6 +185,74 @@ export class PeriodReportPrintComponent {
 
   setField(k: 'medications' | 'conditions', v: string): void {
     this.store.setPeriodSettings({ ...this.store.periodSettings(), [k]: v });
+    this.pdf.set(null);
+  }
+
+  private ui = inject(Ui);
+  readonly busy = signal(false);
+  readonly pdf = signal<File | null>(null);
+  readonly pdfUrl = signal('');
+  readonly sizeLabel = computed(() => fa(Math.max(1, Math.round((this.pdf()?.size ?? 0) / 1024))) + ' کیلوبایت');
+
+  reportData(): ReportData {
+    const s = this.stats();
+    return {
+      name: this.store.profile()?.name ?? '',
+      age: fa(this.store.profile()?.age ?? '') + ' سال',
+      generated: formatLong(this.today),
+      generatedG: this.todayG,
+      coverage: this.coverage(),
+      avgCycle: fa(s.avgCycle) + ' روز',
+      minmax: this.minmax(),
+      avgPeriod: fa(s.avgPeriod) + ' روز',
+      lastStart: this.lastStart(),
+      nextStart: this.nextStart(),
+      rows: this.rows().map((r) => ({ j: r.j, g: r.start, len: r.len, period: fa(r.period) + ' روز', flag: r.flag })),
+      phaseLabels: this.phases.map((p) => this.labels[p]),
+      heat: this.heat().map((h) => ({ symptom: h.symptom, cells: this.phases.map((p) => h.byPhase[p]), total: h.total })),
+      medications: this.store.periodSettings().medications ?? '',
+      conditions: this.store.periodSettings().conditions ?? '',
+      notes: this.notes().map((n) => ({ d: n.d, text: n.text })),
+    };
+  }
+
+  /** Step 1: render the PDF (async). Step 2 (sharePdf) runs inside its own tap, as iOS requires. */
+  async makePdf(): Promise<void> {
+    this.busy.set(true);
+    try {
+      const blob = await buildReportPdf(this.reportData());
+      const j = jalaliOfKey(this.today);
+      const name = 'Tasky-report-' + j.jy + '-' + String(j.jm).padStart(2, '0') + '-' + String(j.jd).padStart(2, '0') + '.pdf';
+      if (this.pdfUrl()) URL.revokeObjectURL(this.pdfUrl());
+      this.pdfUrl.set(URL.createObjectURL(blob));
+      this.pdf.set(new File([blob], name, { type: 'application/pdf' }));
+    } catch (e) {
+      console.error(e);
+      this.ui.say('ساخت PDF انجام نشد. دوباره امتحان کن.');
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  async sharePdf(): Promise<void> {
+    const f = this.pdf();
+    if (!f) return;
+    const nav = navigator as Navigator & { canShare?: (d: unknown) => boolean };
+    if (nav.canShare?.({ files: [f] })) {
+      try {
+        await navigator.share({ files: [f], title: f.name });
+        return;
+      } catch (e) {
+        if ((e as Error).name === 'AbortError') return;
+      }
+    }
+    const a = document.createElement('a');
+    a.href = this.pdfUrl();
+    a.download = f.name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    this.ui.say('PDF دانلود شد.');
   }
 
   print(): void {

@@ -2,16 +2,20 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } 
 import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
 import { filter } from 'rxjs';
 import { Store } from './core/store.service';
-import { AlarmService, LockService } from './core/services';
+import { AlarmService, BackupService, LockService } from './core/services';
+import { AutoBackupService, UpdateService } from './core/system';
+import { showNavFor } from './core/logic';
+import { APP_VERSION } from './core/version';
 import { BottomNavComponent, IconComponent, Ui } from './shared/ui';
+import { ConfirmComponent } from './shared/confirm';
 import { AddTaskComponent } from './pages/add-task.component';
 import { LockComponent } from './pages/lock.component';
 import { JavanehComponent } from './avatars/javaneh.component';
-import { fa, formatDuration } from './core/jalali';
+import { fa, formatDuration, faDigits } from './core/jalali';
 
 @Component({
   selector: 'app-root',
-  imports: [RouterOutlet, BottomNavComponent, AddTaskComponent, LockComponent, IconComponent, JavanehComponent],
+  imports: [RouterOutlet, BottomNavComponent, AddTaskComponent, LockComponent, IconComponent, JavanehComponent, ConfirmComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="app-root" [class]="theme()">
@@ -19,6 +23,18 @@ import { fa, formatDuration } from './core/jalali';
         @if (lock.locked()) {
           <tk-lock />
         } @else {
+          @if (updates.available(); as u) {
+            @if (!updates.dismissed()) {
+              <div class="no-print" style="position: sticky; top: 0; z-index: 30; padding: calc(env(safe-area-inset-top) + 8px) 12px 0">
+                <div class="card row" style="background: var(--accent); color: var(--accent-ink); box-shadow: 0 6px 20px rgba(0,0,0,.25); padding: 10px 12px">
+                  <tk-icon name="download" [size]="20" />
+                  <div class="grow small"><b>نسخه‌ی {{ faV(u.version) }} آماده‌ست</b></div>
+                  <button type="button" class="btn btn-sm" style="background: rgba(255,255,255,.92); color: #111; height: 34px" (click)="updateOpen.set(true)">جزئیات</button>
+                  <button type="button" class="btn-icon" style="color: inherit" aria-label="بعداً" (click)="updates.dismissed.set(true)"><tk-icon name="close" [size]="16" /></button>
+                </div>
+              </div>
+            }
+          }
           <router-outlet />
           @if (showNav()) {
             <tk-bottom-nav />
@@ -40,7 +56,39 @@ import { fa, formatDuration } from './core/jalali';
               </div>
             </div>
           }
+          @if (updateOpen() && updates.available(); as u) {
+            <div class="backdrop" (click)="updateOpen.set(false)"></div>
+            <div class="sheet" role="dialog" aria-modal="true" aria-label="به‌روزرسانی تسکی">
+              <span class="grab" aria-hidden="true"></span>
+              <div>
+                <h2 class="h1" style="font-size: 18px">به‌روزرسانی به نسخه‌ی {{ faV(u.version) }}</h2>
+                <div class="muted">نسخه‌ی فعلی: {{ faV(current) }}</div>
+              </div>
+              @for (r of u.releases; track r.version) {
+                <div class="card soft">
+                  <div class="b small">نسخه‌ی {{ faV(r.version) }}</div>
+                  <ul style="margin: 6px 0 0; padding-right: 18px; line-height: 1.9; font-size: 13px">
+                    @for (n of r.notes; track $index) { <li>{{ n }}</li> }
+                  </ul>
+                </div>
+              } @empty {
+                <div class="card soft small">اصلاحات و بهبودهای کوچک.</div>
+              }
+              @if (u.dataRisk) {
+                <div class="card warn small" style="line-height: 1.9">
+                  <b>این به‌روزرسانی ساختار اطلاعات رو تغییر می‌ده.</b> قبل از ادامه باید یه فایل پشتیبان بسازی تا در صورت مشکل، اطلاعاتت قابل برگشت باشه.
+                </div>
+                <button type="button" class="btn btn-soft btn-block" (click)="backupBeforeUpdate()">
+                  <tk-icon name="download" [size]="18" /> {{ backupOk() ? 'پشتیبان ساخته شد ✓' : 'ساخت پشتیبان' }}
+                </button>
+              } @else {
+                <div class="muted" style="line-height: 1.8">این به‌روزرسانی روی اطلاعاتت اثری نداره. تسکی قبل از به‌روزرسانی یه نسخه‌ی پشتیبان داخلی هم می‌سازه.</div>
+              }
+              <button type="button" class="btn btn-primary btn-block" [disabled]="u.dataRisk && !backupOk()" (click)="applyUpdate()">به‌روزرسانی</button>
+            </div>
+          }
         }
+        <tk-confirm />
         @if (ui.toast(); as t) {
           <div class="toast" role="status">{{ t }}</div>
         }
@@ -53,21 +101,25 @@ export class App {
   readonly ui = inject(Ui);
   readonly lock = inject(LockService);
   readonly alarm = inject(AlarmService);
+  readonly updates = inject(UpdateService);
+  private backups = inject(AutoBackupService);
+  private backup = inject(BackupService);
   private router = inject(Router);
   private url = signal('');
   readonly fa = fa;
+  readonly faV = faDigits;
   readonly dur = formatDuration;
+  readonly current = APP_VERSION;
+  readonly updateOpen = signal(false);
+  readonly backupOk = signal(false);
 
   readonly theme = computed(() => {
-    if (this.store.mode() === 'period' && this.url().startsWith('/period')) return 'theme-period';
-    if (this.store.mode() === 'period' && this.url().startsWith('/profile')) return 'theme-period';
+    const u = this.url();
+    if (this.store.mode() === 'period' && (u.startsWith('/period') || u.startsWith('/profile'))) return 'theme-period';
     return this.store.profile()?.gender === 'female' ? 'theme-tasky-f' : 'theme-tasky-m';
   });
 
-  readonly showNav = computed(() => {
-    const u = this.url();
-    return !!this.store.profile()?.onboarded && !u.startsWith('/welcome') && !u.startsWith('/period/checkin') && !u.startsWith('/period/report');
-  });
+  readonly showNav = computed(() => showNavFor(this.url(), !!this.store.profile()?.onboarded));
 
   constructor() {
     this.router.events.pipe(filter((e) => e instanceof NavigationEnd)).subscribe((e) => {
@@ -86,5 +138,17 @@ export class App {
     this.store.toggleDone(id);
     this.alarm.dismiss();
     this.ui.say('آفرین! کار تیک خورد.');
+  }
+
+  async backupBeforeUpdate(): Promise<void> {
+    const ok = await this.backup.download();
+    this.backupOk.set(ok);
+    this.ui.say(ok ? 'پشتیبان ساخته شد. حالا می‌تونی به‌روزرسانی کنی.' : 'پشتیبان ساخته نشد؛ دوباره امتحان کن.');
+  }
+
+  async applyUpdate(): Promise<void> {
+    await this.backups.run(true); // internal safety snapshot (skipped if nothing changed)
+    this.ui.say('در حال به‌روزرسانی…');
+    this.updates.apply();
   }
 }

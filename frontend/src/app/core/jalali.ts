@@ -222,3 +222,8 @@ export function hhmmOf(min: number): string {
   const m = ((min % 1440) + 1440) % 1440;
   return pad(Math.floor(m / 60)) + ':' + pad(m % 60);
 }
+
+/** Persian digits only (keeps dots), e.g. version numbers "۲.۱.۰". */
+export function faDigits(v: number | string): string {
+  return String(v).replace(/\d/g, (c) => FA[+c]);
+}

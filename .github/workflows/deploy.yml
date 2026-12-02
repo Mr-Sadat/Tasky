@@ -46,6 +46,22 @@ jobs:
           cp dist/frontend/browser/index.html dist/frontend/browser/404.html
           touch dist/frontend/browser/.nojekyll
 
+      - name: Run logic tests
+        run: |
+          cd frontend
+          npx -y tsx@4 scripts/selftest.ts
+
+      - name: Verify quotes and occasions data
+        run: |
+          cd frontend
+          python3 scripts/build-quotes.py > /dev/null
+          git diff --exit-code public/data/quotes.json
+
+      - name: Stamp version, build id and offline cache
+        run: |
+          cd frontend
+          python3 scripts/postbuild.py
+
       - name: Save build snapshot to pages-build branch (for automated preview checks)
         run: |
           cd frontend/dist/frontend/browser

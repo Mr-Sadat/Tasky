@@ -14,11 +14,12 @@ export interface DayOccasion {
   title: string;
   holiday: boolean;
   personal?: PersonalOccasion;
+  estimated?: boolean;
 }
 
 interface OccasionFile {
   year: number;
-  days: Record<string, [string, number][]>;
+  days: Record<string, [string, number, number?][]>;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -54,7 +55,11 @@ export class OccasionsService {
     }
     const f = this.files()[j.jy];
     const key = (j.jm < 10 ? '0' : '') + j.jm + '-' + (j.jd < 10 ? '0' : '') + j.jd;
-    for (const [title, h] of f?.days[key] ?? []) out.push({ title, holiday: !!h });
+    for (const [title, h, est] of f?.days[key] ?? []) out.push({ title, holiday: !!h, estimated: !!est });
+    // Chaharshanbe Suri: the evening of the last Tuesday of Esfand (computed, the dataset has no weekdays).
+    if (j.jm === 12 && persianWeekday(date) === 3 && jalaliOfKey(addDays(date, 7)).jm === 1) {
+      out.push({ title: 'چهارشنبه‌سوری (شب)', holiday: false });
+    }
     return out;
   }
 
@@ -373,22 +378,30 @@ export class BackupService {
   fileName(): string {
     const j = jalaliOfKey(todayKey());
     const p = (n: number) => (n < 10 ? '0' : '') + n;
-    return 'tasky-backup-' + j.jy + '-' + p(j.jm) + '-' + p(j.jd) + '.json';
+    return 'Tasky-backup-' + j.jy + '-' + p(j.jm) + '-' + p(j.jd) + '.json';
   }
 
-  async download(): Promise<void> {
+  /**
+   * Saves a backup file. On phones this opens the share sheet ("Save to Files" -> folder "Tasky").
+   * Returns true when the file was handed over (shared or downloaded), false if the user cancelled.
+   */
+  async download(): Promise<boolean> {
+    const hash = this.store.dataHash();
     const blob = new Blob([JSON.stringify(this.store.exportData(), null, 1)], { type: 'application/json' });
     const name = this.fileName();
     const file = new File([blob], name, { type: 'application/json' });
-    // On phones the share sheet lets the user save to Files / Drive / Telegram.
+    const done = () => {
+      this.store.patchSettings({ lastBackupAt: new Date().toISOString(), lastExportHash: hash, backupFailedAt: undefined });
+      return true;
+    };
     const nav = navigator as Navigator & { canShare?: (d: unknown) => boolean };
     if (nav.canShare?.({ files: [file] })) {
       try {
         await navigator.share({ files: [file], title: name });
-        this.store.patchSettings({ lastBackupAt: new Date().toISOString() });
-        return;
+        return done();
       } catch (e) {
-        if ((e as Error).name === 'AbortError') return;
+        if ((e as Error).name === 'AbortError') return false;
+        // fall through to a plain download
       }
     }
     const url = URL.createObjectURL(blob);
@@ -399,7 +412,7 @@ export class BackupService {
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 60000);
-    this.store.patchSettings({ lastBackupAt: new Date().toISOString() });
+    return done();
   }
 
   async restore(file: File): Promise<void> {

@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, inject, input, output, signal } from '@angular/core';
-import { LockService } from '../core/services';
+import { BackupService, LockService } from '../core/services';
 import { Store } from '../core/store.service';
 import { IconComponent } from '../shared/ui';
 import { JavanehComponent } from '../avatars/javaneh.component';
@@ -35,9 +35,38 @@ import { fa } from '../core/jalali';
         <button type="button" class="icon-btn" style="width: 72px; height: 72px; border-radius: 50%" aria-label="پاک کردن" (click)="back()"><tk-icon name="left" /></button>
       </div>
       @if (mode() === 'verify') {
-        <div class="muted" style="max-width: 280px; line-height: 1.8; margin-top: 8px">رمز رو فراموش کردی؟ از پروفایل → بازیابی پشتیبان می‌تونی اطلاعاتت رو برگردونی؛ بدون رمز، داده‌ها قابل خوندن نیستن.</div>
+        <button type="button" class="btn btn-sm" style="background: none; color: var(--accent); margin-top: 6px" (click)="forgot.set(1)">رمز رو فراموش کردی؟</button>
       }
     </div>
+
+    @if (forgot()) {
+      <div class="overlay" style="z-index: 65; text-align: right; align-items: stretch; justify-content: flex-start; padding-top: calc(env(safe-area-inset-top) + 28px); overflow-y: auto">
+        <div class="between">
+          <h2 class="h1" style="font-size: 20px">فراموشی رمز</h2>
+          <button class="icon-btn" type="button" aria-label="بستن" (click)="forgot.set(0)"><tk-icon name="close" [size]="18" /></button>
+        </div>
+        <div class="card warn small" style="line-height: 2">
+          رمز تسکی قابل بازیابی نیست. تنها راه، <b>بازنشانی برنامه</b> است که همه‌ی اطلاعات روی این گوشی رو پاک می‌کنه.
+          برای اینکه چیزی از دست نره، اول باید یه فایل پشتیبان بسازی. این فایل <b>رمز قبلی رو نگه نمی‌داره</b>؛ بعد از بازیابی می‌تونی رمز جدید بذاری.
+        </div>
+        <div class="card col" style="gap: 10px">
+          <div class="row b"><span class="dot" [style.background]="forgot() >= 2 ? '#65A30D' : 'var(--accent)'"></span> مرحله‌ی ۱: ساخت پشتیبان</div>
+          <div class="muted" style="line-height: 1.8">در صفحه‌ی اشتراک‌گذاری «Save to Files» رو بزن و پوشه‌ی Tasky رو انتخاب کن.</div>
+          <button type="button" class="btn btn-primary btn-block" (click)="forgotBackup()">
+            <tk-icon name="download" [size]="18" /> {{ forgot() >= 2 ? 'پشتیبان ساخته شد ✓ (دوباره)' : 'ساخت فایل پشتیبان' }}
+          </button>
+        </div>
+        <div class="card col" style="gap: 10px" [style.opacity]="forgot() >= 2 ? 1 : .5">
+          <div class="row b"><span class="dot" style="background: var(--danger)"></span> مرحله‌ی ۲: بازنشانی تسکی</div>
+          <div class="muted" style="line-height: 1.8">بعد از بازنشانی، در صفحه‌ی شروع «بازیابی از فایل پشتیبان» رو بزن و همون فایل رو انتخاب کن. همه‌ی اطلاعاتت برمی‌گرده، بدون رمز قبلی.</div>
+          <label class="row small" style="gap: 8px">
+            <input type="checkbox" [checked]="sure()" (change)="sure.set(!sure())" [disabled]="forgot() < 2" style="width: 20px; height: 20px; accent-color: var(--danger)" />
+            فایل پشتیبان رو ذخیره کردم و می‌خوام بازنشانی کنم.
+          </label>
+          <button type="button" class="btn btn-danger-solid btn-block" [disabled]="forgot() < 2 || !sure()" (click)="reset()">بازنشانی و شروع دوباره</button>
+        </div>
+      </div>
+    }
   `,
 })
 export class LockComponent {
@@ -53,6 +82,21 @@ export class LockComponent {
   readonly pin = signal('');
   readonly first = signal<string | null>(null);
   readonly error = signal('');
+  /** 0 = closed, 1 = warning/backup step, 2 = backup done (reset allowed). */
+  readonly forgot = signal(0);
+  readonly sure = signal(false);
+  private backup = inject(BackupService);
+
+  async forgotBackup(): Promise<void> {
+    if (await this.backup.download()) this.forgot.set(2);
+  }
+
+  async reset(): Promise<void> {
+    if (this.forgot() < 2 || !this.sure()) return;
+    await this.store.wipe();
+    location.hash = '#/welcome';
+    location.reload();
+  }
 
   title(): string {
     if (this.mode() === 'verify') return 'رمز تسکی رو وارد کن';

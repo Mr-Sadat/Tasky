@@ -1,7 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { Store } from '../core/store.service';
 import { OccasionsService } from '../core/services';
-import { CATEGORIES } from '../core/models';
+import { CATEGORIES, Task } from '../core/models';
+import { Confirm } from '../shared/confirm';
 import { DateKey, MONTHS, WEEKDAYS_SHORT, fa, formatDuration, formatLong, gregorianSpan, jalaliOfKey, todayKey } from '../core/jalali';
 import { IconComponent, ModeSwitchComponent, Ui, monthCells } from '../shared/ui';
 
@@ -61,8 +62,12 @@ import { IconComponent, ModeSwitchComponent, Ui, monthCells } from '../shared/ui
             <span style="width: 4px; height: 34px; border-radius: 2px; flex: none" [style.background]="it.color"></span>
             <div class="grow">
               <div style="font-size: 13.5px; font-weight: 700" [style.text-decoration]="it.done ? 'line-through' : null">{{ it.title }}</div>
-              <div class="muted">{{ it.sub }}</div>
+              <div class="muted">{{ it.sub }}{{ it.est ? ' · تاریخ تقریبی' : '' }}</div>
             </div>
+            @if (it.task) {
+              <button type="button" class="btn-icon" [attr.aria-label]="'ویرایش ' + it.title" (click)="ui.openAdd(it.task.date, it.task)"><tk-icon name="edit" [size]="17" /></button>
+              <button type="button" class="btn-icon danger" [attr.aria-label]="'حذف ' + it.title" (click)="remove(it.task)"><tk-icon name="trash" [size]="17" /></button>
+            }
           </div>
         } @empty {
           <div class="sub center" style="padding: 8px">برنامه‌ای ثبت نشده؛ یه روز آزاد!</div>
@@ -102,12 +107,13 @@ export class CalendarComponent {
   readonly selTitle = computed(() => formatLong(this.sel(), false));
 
   readonly dayItems = computed(() => {
-    const items: { title: string; sub: string; color: string; done?: boolean }[] = [];
+    const items: { title: string; sub: string; color: string; done?: boolean; task?: Task; est?: boolean }[] = [];
     for (const o of this.occ.on(this.sel())) {
       items.push({
         title: o.title,
         sub: o.personal ? 'مناسبت شخصی' : o.holiday ? 'تعطیل رسمی' : 'مناسبت',
         color: o.personal ? '#FBBF24' : o.holiday ? 'var(--danger)' : '#60A5FA',
+        est: o.estimated,
       });
     }
     for (const t of this.store.tasksOn(this.sel())) {
@@ -116,10 +122,19 @@ export class CalendarComponent {
         sub: fa(t.time) + ' · ' + formatDuration(t.duration) + (t.done ? ' · انجام شد' : ''),
         color: CATEGORIES.find((c) => c.id === t.category)?.color ?? '#94A3B8',
         done: t.done,
+        task: t,
       });
     }
     return items;
   });
+
+  private confirm = inject(Confirm);
+
+  async remove(t: Task): Promise<void> {
+    if (!(await this.confirm.ask({ title: 'حذف «' + t.title + '»؟', ok: 'حذف', danger: true }))) return;
+    this.store.deleteTask(t.id);
+    this.ui.say('حذف شد.');
+  }
 
   shift(n: number): void {
     let m = this.jm() + n;

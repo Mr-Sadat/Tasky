@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <title>تسکی</title>
   <base href="/">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <meta name="theme-color" content="#14181D">
   <meta name="description" content="تسکی: برنامه‌ریز روزانه و همراه چرخه قاعدگی، فارسی، آفلاین و کاملاً خصوصی">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -27,12 +27,5 @@
 </head>
 <body>
   <app-root><div class="boot">تسکی</div></app-root>
-  <script>
-    if ('serviceWorker' in navigator) {
-      window.addEventListener('load', function () {
-        navigator.serviceWorker.register('sw.js').catch(function (e) { console.warn('SW', e); });
-      });
-    }
-  </script>
 </body>
 </html>

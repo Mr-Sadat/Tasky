@@ -4,12 +4,13 @@ import { FormsModule } from '@angular/forms';
 import { Store } from '../core/store.service';
 import { LockService } from '../core/services';
 import { Gender } from '../core/models';
-import { addDays, fa, todayKey, toAsciiDigits } from '../core/jalali';
+import { addDays, fa, todayKey, toAsciiDigits, faDigits } from '../core/jalali';
 import { IconComponent, Ui } from '../shared/ui';
 import { JDateComponent } from '../shared/jdate.component';
 import { JavanehComponent } from '../avatars/javaneh.component';
 import { MahgolComponent } from '../avatars/mahgol.component';
 import { LockComponent } from './lock.component';
+import { APP_VERSION } from '../core/version';
 
 @Component({
   selector: 'tk-onboarding',
@@ -54,6 +55,7 @@ import { LockComponent } from './lock.component';
           <button class="btn btn-primary btn-block" type="button" (click)="next()">شروع</button>
           <button class="btn btn-ghost btn-block" type="button" (click)="file.click()">بازیابی از فایل پشتیبان</button>
           <input #file type="file" accept="application/json,.json" class="sr-only" (change)="restore($event)" />
+          <div class="muted center">نسخه‌ی {{ faV(version) }}</div>
         }
 
         @case ('about') {
@@ -182,6 +184,8 @@ export class OnboardingComponent {
   private router = inject(Router);
   private ui = inject(Ui);
   readonly fa = fa;
+  readonly faV = faDigits;
+  readonly version = APP_VERSION;
 
   readonly step = signal(0);
   name = '';

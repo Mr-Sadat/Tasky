@@ -1,7 +1,9 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Store } from '../core/store.service';
-import { CalendarExport, OccasionsService, Quote, QuotesService } from '../core/services';
+import { BackupService, CalendarExport, OccasionsService, Quote, QuotesService } from '../core/services';
+import { AutoBackupService } from '../core/system';
+import { Confirm } from '../shared/confirm';
 import { CATEGORIES, Task } from '../core/models';
 import { dateAt, diffDays, fa, formatDuration, formatLong, formatShort, minutesOf } from '../core/jalali';
 import { liveStreak, stageOf } from '../core/logic';
@@ -61,10 +63,14 @@ import { JavanehComponent, JavanehMood } from '../avatars/javaneh.component';
           }
         </div>
       }
-      @if (backupDue()) {
-        <a routerLink="/profile" class="card soft row small" style="text-decoration: none; color: inherit">
-          <tk-icon name="download" [size]="18" /> <span class="grow">مدتی از آخرین پشتیبان گذشته؛ یه نسخه ذخیره کن.</span>
-          <tk-icon name="left" [size]="16" />
+      @if (backups.exportDue()) {
+        <button type="button" class="card soft row small" style="border: 0; text-align: right; width: 100%; color: inherit" (click)="backupNow()">
+          <tk-icon name="download" [size]="18" /><span class="grow">وقت پشتیبان‌گیریه؛ با یه لمس در پوشه‌ی Tasky ذخیره کن.</span><tk-icon name="left" [size]="16" />
+        </button>
+      }
+      @if (backups.failed()) {
+        <a routerLink="/profile" class="card warn row small" style="text-decoration: none; color: inherit">
+          <tk-icon name="info" [size]="18" /><span class="grow">پشتیبان خودکار انجام نشد. برای بررسی بزن.</span>
         </a>
       }
 
@@ -116,8 +122,10 @@ import { JavanehComponent, JavanehMood } from '../avatars/javaneh.component';
                   <div class="muted">{{ dur(item.task!.duration) }} · {{ catTitle(item.task!) }}{{ item.task!.seriesId ? ' · تکراری' : '' }}</div>
                 </button>
                 @if (item.task!.alarmLead >= 0 && !item.task!.done) {
-                  <tk-icon name="bell" [size]="17" [style.color]="color(item.task!)" />
+                  <tk-icon name="bell" [size]="15" [style.color]="color(item.task!)" />
                 }
+                <button type="button" class="btn-icon" [attr.aria-label]="'ویرایش ' + item.task!.title" (click)="edit(item.task!)"><tk-icon name="edit" [size]="17" /></button>
+                <button type="button" class="btn-icon danger" [attr.aria-label]="'حذف ' + item.task!.title" (click)="remove(item.task!)"><tk-icon name="trash" [size]="17" /></button>
               </div>
             </div>
           }
@@ -161,6 +169,9 @@ export class TodayComponent {
   private quotes = inject(QuotesService);
   private cal = inject(CalendarExport);
   private ui = inject(Ui);
+  private confirm = inject(Confirm);
+  private backup = inject(BackupService);
+  readonly backups = inject(AutoBackupService);
   readonly fa = fa;
   readonly dur = formatDuration;
   readonly short = formatShort;
@@ -198,14 +209,6 @@ export class TodayComponent {
     if (s >= 2) return fa(s) + ' روز پیاپی فعال بودی — ' + st.title + 'ت داره بزرگ می‌شه!';
     if (st.next !== null) return fa(st.next - this.store.progress().totalDone) + ' کار دیگه تا مرحله‌ی بعد جوانه';
     return 'جوانه‌ات یه درخت کامل شده!';
-  });
-
-  readonly backupDue = computed(() => {
-    const s = this.store.settings();
-    const created = this.store.profile()?.createdAt;
-    const last = s.lastBackupAt ?? created;
-    if (!last) return false;
-    return (this.store.now().getTime() - new Date(last).getTime()) / 86400000 > s.backupReminderDays && this.store.tasks().length > 3;
   });
 
   readonly missed = computed(() => {
@@ -284,10 +287,24 @@ export class TodayComponent {
     this.ui.say('تکرار متوقف شد.');
   }
 
-  remove(t: Task): void {
-    this.store.deleteTask(t.id);
+  async remove(t: Task): Promise<void> {
     this.menu.set(null);
+    const ok = await this.confirm.ask({
+      title: 'حذف «' + t.title + '»؟',
+      body: t.seriesId ? 'فقط همین مورد حذف می‌شه. برای توقف کامل تکرار، از منوی کار «توقف تکرار» رو بزن.' : undefined,
+      ok: 'حذف',
+      danger: true,
+    });
+    if (!ok) return;
+    this.store.deleteTask(t.id);
     this.ui.say('حذف شد.');
+  }
+
+  async backupNow(): Promise<void> {
+    if (await this.backup.download()) {
+      await this.backups.run(true);
+      this.ui.say('پشتیبان ذخیره شد.');
+    }
   }
 
   // ---- swipe gestures ----

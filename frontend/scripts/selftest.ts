@@ -6,8 +6,11 @@ import {
 } from '../src/app/core/jalali';
 import { cycleNow, computeStats, applyRetention, dayKind, phaseForDay } from '../src/app/core/cycle';
 import { buildIcs, fold } from '../src/app/core/ics';
-import { parseQuick, purgeTasks, drawFromBag, touchStreak, liveStreak, stageOf, nextOccurrence, seriesOccursOn, materializeSeries } from '../src/app/core/logic';
+import { autoSnapshot, exportDue, hashString, showNavFor, stableStringify, KEEP_SNAPSHOTS, parseQuick, purgeTasks, drawFromBag, touchStreak, liveStreak, stageOf, nextOccurrence, seriesOccursOn, materializeSeries } from '../src/app/core/logic';
 import { Task, Series } from '../src/app/core/models';
+import { APP_VERSION, RELEASES, compareVersions, pendingReleases } from '../src/app/core/version';
+import { buildPdf } from '../src/app/core/pdf';
+import { readFileSync } from 'node:fs';
 
 let n = 0;
 const t = (name: string, fn: () => void) => { fn(); n++; console.log('ok', name); };
@@ -156,6 +159,93 @@ t('quick add parser', () => {
   assert.deepEqual(parseQuick('کلاس زبان'), { title: 'کلاس زبان' });
   const ics = buildIcs([{ uid: 'r', title: 'x', date: '2026-12-01', time: '10:00', alarms: [], rrule: 'FREQ=WEEKLY' }]);
   assert.ok(ics.includes('RRULE:FREQ=WEEKLY'));
+});
+
+t('version helpers + release.json', () => {
+  assert.equal(compareVersions('2.10.0', '2.9.3'), 1);
+  assert.equal(compareVersions('2.1.0', '2.1.0'), 0);
+  assert.equal(compareVersions('2.0.9', '2.1'), -1);
+  const rel = [
+    { version: '2.3.0', date: '', dataRisk: false, notes: [] },
+    { version: '2.2.0', date: '', dataRisk: true, notes: [] },
+    { version: '2.1.0', date: '', dataRisk: false, notes: [] },
+  ];
+  const p = pendingReleases('2.1.0', rel);
+  assert.deepEqual(p.releases.map((r) => r.version), ['2.3.0', '2.2.0']);
+  assert.equal(p.dataRisk, true);
+  assert.equal(pendingReleases('2.2.0', rel).dataRisk, false);
+  assert.equal(RELEASES[0].version, APP_VERSION);
+  assert.ok(/^\d+\.\d+\.\d+$/.test(APP_VERSION));
+});
+
+t('quotes.json: 2000 unique, targets per category', () => {
+  const q = JSON.parse(readFileSync(new URL('../public/data/quotes.json', import.meta.url), 'utf8'));
+  assert.equal(q.quotes.length, 2000);
+  assert.equal(new Set(q.quotes.map((x: any) => x.text)).size, 2000);
+  assert.equal(new Set(q.quotes.map((x: any) => x.id)).size, 2000);
+  assert.equal(q.categories.length, 16);
+  const want: Record<string, number> = { tasky_women: 200, tasky_men: 200, pms: 200, menstruation: 100 };
+  for (const [c, nWant] of Object.entries(want)) assert.equal(q.quotes.filter((x: any) => x.cat === c).length, nWant, c);
+  for (const c of q.categories) assert.ok(q.quotes.some((x: any) => x.cat === c.id), c.id);
+});
+
+t('occasions 1405-1408: curated and complete', () => {
+  for (const y of [1405, 1406, 1407, 1408]) {
+    const f = JSON.parse(readFileSync(new URL('../public/data/occasions/' + y + '.json', import.meta.url), 'utf8'));
+    assert.equal(f.year, y);
+    const all = Object.values(f.days).flat() as [string, number][];
+    const titles = all.map((e) => e[0]).join('|');
+    assert.ok(f.days['01-01'].some((e: any) => e[0].includes('نوروز') && e[1] === 1), y + ' nowruz');
+    assert.ok(titles.includes('روز مادر'), y + ' mother');
+    assert.ok(titles.includes('روز پدر'), y + ' father');
+    assert.ok(titles.includes('روز معلم'), y + ' teacher');
+    assert.ok(titles.includes('شب یلدا'), y + ' yalda');
+    assert.ok(titles.includes('عید سعید فطر'), y + ' eid');
+    assert.ok(!titles.includes('معلولان') && !titles.includes('حقوق بشر') && !titles.includes('روز جهانی ایدز'), y + ' no awareness days');
+    const intl = all.filter((e) => e[0].includes('جهانی') && !e[0].includes('کارگر') && !e[0].includes('زن'));
+    assert.equal(intl.length, 0, y + ' international: ' + intl.map((e) => e[0]).join(', '));
+    assert.ok(all.length >= 60 && all.length <= 90, y + ' size ' + all.length);
+  }
+});
+
+t('pdf writer produces a valid structure', () => {
+  const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xd9]);
+  const pdf = buildPdf([{ jpeg, width: 10, height: 14 }, { jpeg, width: 10, height: 14 }]);
+  const text = new TextDecoder('latin1').decode(pdf);
+  assert.ok(text.startsWith('%PDF-1.4'));
+  assert.ok(text.trimEnd().endsWith('%%EOF'));
+  assert.ok(text.includes('/Count 2'));
+  const startxref = +text.slice(text.lastIndexOf('startxref') + 9).trim().split(/\s/)[0];
+  assert.ok(text.slice(startxref).startsWith('xref'));
+  const entries = text.slice(startxref).split('\n').slice(3).filter((l) => / n $/.test(l));
+  entries.forEach((e, i) => assert.ok(text.slice(+e.slice(0, 10)).startsWith(i + 1 + ' 0 obj'), 'offset of obj ' + (i + 1)));
+});
+
+t('backups: hash, snapshots, export reminder', () => {
+  assert.equal(stableStringify({ b: 1, a: [1, { d: 2, c: 3 }] }), stableStringify({ a: [1, { c: 3, d: 2 }], b: 1 }));
+  assert.equal(hashString('tasky'), hashString('tasky'));
+  assert.notEqual(hashString('tasky'), hashString('tasky!'));
+  const now = new Date('2026-12-10T10:00:00Z');
+  assert.equal(autoSnapshot([], {}, 'h1', '2.1.0', now, 0, undefined), null, 'off');
+  const first = autoSnapshot([], { x: 1 }, 'h1', '2.1.0', now, 3, undefined)!;
+  assert.equal(first.length, 1);
+  assert.equal(autoSnapshot(first, {}, 'h2', '2.1.0', now, 3, '2026-12-09T10:00:00Z'), null, 'not due yet');
+  assert.equal(autoSnapshot(first, {}, 'h1', '2.1.0', now, 3, '2026-12-01T10:00:00Z'), null, 'unchanged data');
+  let list = first;
+  for (let i = 0; i < 8; i++) list = autoSnapshot(list, {}, 'h' + (i + 5), '2.1.0', now, 3, undefined, true)!;
+  assert.equal(list.length, KEEP_SNAPSHOTS);
+  assert.equal(list[0].hash, 'h12');
+  assert.equal(exportDue(3, '2026-12-09T10:00:00Z', 'old', 'new', now), false, 'interval not reached');
+  assert.equal(exportDue(3, '2026-12-01T10:00:00Z', 'old', 'new', now), true);
+  assert.equal(exportDue(3, '2026-12-01T10:00:00Z', 'same', 'same', now), false, 'nothing changed');
+  assert.equal(exportDue(0, undefined, undefined, 'x', now), false, 'off');
+});
+
+t('bottom nav visible on every screen after onboarding', () => {
+  for (const u of ['/today', '/calendar', '/dashboard', '/profile', '/period', '/period/reports', '/period/report', '/period/checkin', '/period/calendar'])
+    assert.equal(showNavFor(u, true), true, u);
+  assert.equal(showNavFor('/welcome', true), false);
+  assert.equal(showNavFor('/today', false), false);
 });
 
 console.log(`\n${n} test groups passed`);

@@ -1,22 +1,37 @@
-/* Tasky service worker: offline app shell + data files.
- * - Navigations: network first, fall back to the cached index.html (works offline).
- * - Same-origin assets (hashed JS/CSS, fonts, icons, data): stale-while-revalidate.
- * Bump VERSION to drop old caches.
+/* Tasky service worker.
+ * Each build gets its own cache ("tasky-<version>-<sha>", injected by scripts/postbuild.py),
+ * holding every file of that build (precache.json). A new build installs in the background
+ * and WAITS; the app shows "update available" and only switches when the user taps Update
+ * (message SKIP_WAITING). Until then the old build keeps working, fully offline.
  */
-const VERSION = 'tasky-v2';
-const CORE = ['./', 'index.html', 'manifest.webmanifest', 'fonts/vazirmatn-var.woff2', 'icons/icon-192.png',
-  'data/quotes.json', 'data/occasions/1405.json', 'data/occasions/1406.json'];
+const VERSION = 'tasky-__BUILD__';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(VERSION).then((c) => Promise.all(CORE.map((u) => c.add(u).catch(() => null)))).then(() => self.skipWaiting()),
+    (async () => {
+      const cache = await caches.open(VERSION);
+      let files = ['./', 'index.html'];
+      try {
+        const res = await fetch('precache.json', { cache: 'no-store' });
+        if (res.ok) files = files.concat(await res.json());
+      } catch (e) {
+        /* dev build without precache.json */
+      }
+      // Cache one by one so a single failure does not abort the install.
+      await Promise.all(files.map((u) => cache.add(new Request(u, { cache: 'reload' })).catch(() => null)));
+    })(),
   );
+});
+
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'SKIP_WAITING') self.skipWaiting();
 });
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== VERSION).map((k) => caches.delete(k))))
+    caches
+      .keys()
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith('tasky-') && k !== VERSION).map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   );
 });
@@ -27,19 +42,24 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
+  // Update checks always go to the network.
+  if (url.pathname.endsWith('/version.json') || url.pathname.endsWith('/precache.json')) {
+    event.respondWith(fetch(req, { cache: 'no-store' }).catch(() => new Response('{}', { headers: { 'Content-Type': 'application/json' } })));
+    return;
+  }
+
+  // App shell: the cached index.html of THIS build (the build only changes when the user taps Update).
   if (req.mode === 'navigate') {
     event.respondWith(
-      fetch(req)
-        .then((res) => {
-          const copy = res.clone();
-          caches.open(VERSION).then((c) => c.put('index.html', copy));
-          return res;
-        })
-        .catch(() => caches.match('index.html').then((r) => r || caches.match('./'))),
+      caches.open(VERSION).then((c) =>
+        c.match('index.html').then((hit) => hit || fetch(req).catch(() => c.match('./'))),
+      ),
     );
     return;
   }
 
+  // Data files: stale-while-revalidate so new occasions/quotes arrive without an app update.
+  const isData = url.pathname.includes('/data/');
   event.respondWith(
     caches.open(VERSION).then((cache) =>
       cache.match(req).then((cached) => {
@@ -49,6 +69,7 @@ self.addEventListener('fetch', (event) => {
             return res;
           })
           .catch(() => cached);
+        if (cached && !isData) return cached;
         return cached || network;
       }),
     ),

@@ -1,20 +1,24 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { Store } from '../core/store.service';
-import { BackupService, CalendarExport, LockService, OccasionsService, Quote, QuotesService } from '../core/services';
-import { MONTHS, fa, formatLong, formatShort, jalaliOfKey, todayKey } from '../core/jalali';
-import { OccasionKind, PersonalOccasion, uid } from '../core/models';
-import { STAGES, nextOccurrence, stageOf } from '../core/logic';
+import { BackupService, CalendarExport, LockService, Quote, QuotesService } from '../core/services';
+import { AutoBackupService } from '../core/system';
+import { MONTHS, fa, formatLong, formatShort, jalaliOfKey, todayKey, faDigits } from '../core/jalali';
+import { OccasionKind, PHASE_INFO, PersonalOccasion, uid } from '../core/models';
+import { STAGES, Snapshot, nextOccurrence, stageOf } from '../core/logic';
 import { cycleNow } from '../core/cycle';
+import { APP_VERSION, buildLabel } from '../core/version';
 import { IconComponent, ModeSwitchComponent, Ui } from '../shared/ui';
+import { Confirm } from '../shared/confirm';
 import { JavanehComponent } from '../avatars/javaneh.component';
 import { MahgolComponent } from '../avatars/mahgol.component';
 import { LockComponent } from './lock.component';
-import { PHASE_INFO } from '../core/models';
 
+/** Profile: shared structure; Tasky-only and Period-only sections switch with the mode. */
 @Component({
   selector: 'tk-profile',
-  imports: [FormsModule, IconComponent, ModeSwitchComponent, JavanehComponent, MahgolComponent, LockComponent],
+  imports: [FormsModule, RouterLink, IconComponent, ModeSwitchComponent, JavanehComponent, MahgolComponent, LockComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (settingPin()) {
@@ -22,11 +26,15 @@ import { PHASE_INFO } from '../core/models';
     }
     <div class="screen">
       <header class="topbar">
-        <h1 class="h1">پروفایل</h1>
+        <div>
+          <h1 class="h1">پروفایل</h1>
+          <div class="muted">{{ store.profile()?.name }} · نسخه‌ی {{ faV(version) }}</div>
+        </div>
         <tk-mode-switch />
       </header>
 
-      @if (store.mode() === 'period') {
+      @if (isPeriod()) {
+        <!-- ===== Period Mode ===== -->
         <section class="card row" style="gap: 14px; background: var(--hero); color: #fff">
           <tk-mahgol [phase]="phase()" [size]="104" />
           <div class="grow">
@@ -36,6 +44,7 @@ import { PHASE_INFO } from '../core/models';
           </div>
         </section>
       } @else {
+        <!-- ===== Tasky Mode ===== -->
         <section class="card row" style="gap: 14px; background: linear-gradient(160deg, var(--accent-soft), var(--surface) 75%)">
           <tk-javaneh [stage]="stage().index" [mood]="stage().index >= 2 ? 'happy' : 'idle'" [size]="108" />
           <div class="grow">
@@ -66,26 +75,12 @@ import { PHASE_INFO } from '../core/models';
         <section class="card">
           <div class="muted">جمله‌ی امروز</div>
           <div style="font-size: 15px; font-weight: 700; line-height: 1.9; margin-top: 2px">«{{ q.text }}»</div>
-          <button type="button" class="btn btn-soft btn-sm" style="margin-top: 8px" (click)="nextQuote()">یه جمله‌ی دیگه</button>
         </section>
       }
 
-      <section class="list">
-        <div class="list-head between">مناسبت‌های شخصی <button type="button" class="btn btn-sm" style="color: var(--accent); background: none; padding: 0 4px" (click)="newOccasion()">+ افزودن</button></div>
-        @for (o of occasionList(); track o.o.id) {
-          <button type="button" class="list-row" (click)="editOccasion(o.o)">
-            <span class="dot" [style.background]="o.o.kind === 'birthday' ? '#FBBF24' : o.o.kind === 'anniversary' ? '#FB7185' : '#60A5FA'"></span>
-            <span class="grow">{{ o.o.title }}</span>
-            <span class="muted">{{ fa(o.o.jd) }} {{ months[o.o.jm - 1] }} · {{ o.days === 0 ? 'امروز' : fa(o.days) + ' روز دیگه' }}</span>
-          </button>
-        } @empty {
-          <div class="list-row muted">تولد، سالگرد یا هر روز مهمی رو اضافه کن تا چند روز قبل یادت بندازم.</div>
-        }
-      </section>
-
-      @if (store.isFemale()) {
+      @if (isPeriod()) {
         <section class="list">
-          <div class="list-head">چرخه</div>
+          <div class="list-head">تنظیمات چرخه</div>
           <div class="list-row">
             <span class="grow">طول معمول چرخه</span>
             <button class="icon-btn" style="width: 34px; height: 34px" type="button" aria-label="کمتر" (click)="adjust('cycleLength', -1)">−</button>
@@ -99,37 +94,52 @@ import { PHASE_INFO } from '../core/models';
             <button class="icon-btn" style="width: 34px; height: 34px" type="button" aria-label="بیشتر" (click)="adjust('periodLength', 1)">+</button>
           </div>
           <div class="list-row muted">میانگین واقعی از ۶ چرخه‌ی اخیر حساب می‌شه؛ این اعداد فقط برای شروع هستن.</div>
+          <a class="list-row" routerLink="/period/report" style="text-decoration: none; color: inherit"><tk-icon name="report" [size]="20" /><span class="grow">گزارش برای پزشک (PDF)</span><tk-icon name="left" [size]="16" /></a>
+        </section>
+      } @else {
+        <section class="list">
+          <div class="list-head between">مناسبت‌های شخصی <button type="button" class="btn btn-sm" style="color: var(--accent); background: none; padding: 0 4px" (click)="newOccasion()">+ افزودن</button></div>
+          @for (o of occasionList(); track o.o.id) {
+            <button type="button" class="list-row" (click)="editOccasion(o.o)">
+              <span class="dot" [style.background]="o.o.kind === 'birthday' ? '#FBBF24' : o.o.kind === 'anniversary' ? '#FB7185' : '#60A5FA'"></span>
+              <span class="grow">{{ o.o.title }}</span>
+              <span class="muted">{{ fa(o.o.jd) }} {{ months[o.o.jm - 1] }} · {{ o.days === 0 ? 'امروز' : fa(o.days) + ' روز دیگه' }}</span>
+            </button>
+          } @empty {
+            <div class="list-row muted">تولد، سالگرد یا هر روز مهمی رو اضافه کن تا چند روز قبل یادت بندازم.</div>
+          }
+        </section>
+
+        <section class="list">
+          <div class="list-head">هشدار کارها</div>
+          <div class="list-row">
+            <label class="grow" for="dal">هشدار پیش‌فرض</label>
+            <select id="dal" class="field" style="width: auto; height: 40px" [ngModel]="store.settings().defaultAlarmLead" (ngModelChange)="store.patchSettings({ defaultAlarmLead: +$event })">
+              <option [value]="-1">بدون هشدار</option><option [value]="0">سر وقت</option><option [value]="5">۵ دقیقه قبل</option>
+              <option [value]="10">۱۰ دقیقه قبل</option><option [value]="15">۱۵ دقیقه قبل</option><option [value]="30">۳۰ دقیقه قبل</option>
+            </select>
+          </div>
+          <div class="list-row">
+            <div class="grow">افزودن خودکار به تقویم گوشی<div class="muted">هنگام ذخیره‌ی هر کار</div></div>
+            <button type="button" class="switch" role="switch" aria-label="افزودن خودکار به تقویم گوشی" [class.on]="store.settings().addToCalendarDefault"
+                    [attr.aria-checked]="store.settings().addToCalendarDefault" (click)="store.patchSettings({ addToCalendarDefault: !store.settings().addToCalendarDefault })"></button>
+          </div>
+          <div class="list-row">
+            <div class="grow">زنگ داخل برنامه<div class="muted">وقتی تسکی بازه</div></div>
+            <button type="button" class="switch" role="switch" aria-label="زنگ داخل برنامه" [class.on]="store.settings().notifyInApp"
+                    [attr.aria-checked]="store.settings().notifyInApp" (click)="store.patchSettings({ notifyInApp: !store.settings().notifyInApp })"></button>
+          </div>
         </section>
       }
 
-      <section class="list">
-        <div class="list-head">هشدارها</div>
-        <div class="list-row">
-          <label class="grow" for="dal">هشدار پیش‌فرض</label>
-          <select id="dal" class="field" style="width: auto; height: 38px" [ngModel]="store.settings().defaultAlarmLead" (ngModelChange)="store.patchSettings({ defaultAlarmLead: +$event })">
-            <option [value]="-1">بدون هشدار</option><option [value]="0">سر وقت</option><option [value]="5">۵ دقیقه قبل</option>
-            <option [value]="10">۱۰ دقیقه قبل</option><option [value]="15">۱۵ دقیقه قبل</option><option [value]="30">۳۰ دقیقه قبل</option>
-          </select>
-        </div>
-        <div class="list-row">
-          <div class="grow">افزودن خودکار به تقویم گوشی<div class="muted">هنگام ذخیره‌ی هر کار</div></div>
-          <button type="button" class="switch" role="switch" aria-label="افزودن خودکار به تقویم گوشی" [class.on]="store.settings().addToCalendarDefault"
-                  [attr.aria-checked]="store.settings().addToCalendarDefault" (click)="store.patchSettings({ addToCalendarDefault: !store.settings().addToCalendarDefault })"></button>
-        </div>
-        <div class="list-row">
-          <div class="grow">زنگ داخل برنامه<div class="muted">وقتی تسکی بازه</div></div>
-          <button type="button" class="switch" role="switch" aria-label="زنگ داخل برنامه" [class.on]="store.settings().notifyInApp"
-                  [attr.aria-checked]="store.settings().notifyInApp" (click)="store.patchSettings({ notifyInApp: !store.settings().notifyInApp })"></button>
-        </div>
-      </section>
-
+      <!-- ===== Shared ===== -->
       <section class="list">
         <div class="list-head">امنیت</div>
         <button type="button" class="list-row" (click)="settingPin.set(true)"><tk-icon name="lock" [size]="20" /><span class="grow">{{ store.settings().pin ? 'تغییر رمز' : 'تنظیم رمز ۴ رقمی' }}</span></button>
         @if (store.settings().pin) {
           <div class="list-row">
             <label class="grow" for="la">قفل بعد از خروج</label>
-            <select id="la" class="field" style="width: auto; height: 38px" [ngModel]="store.settings().lockAfterSec" (ngModelChange)="store.patchSettings({ lockAfterSec: +$event })">
+            <select id="la" class="field" style="width: auto; height: 40px" [ngModel]="store.settings().lockAfterSec" (ngModelChange)="store.patchSettings({ lockAfterSec: +$event })">
               <option [value]="0">فوراً</option><option [value]="60">۱ دقیقه</option><option [value]="300">۵ دقیقه</option>
             </select>
           </div>
@@ -138,20 +148,49 @@ import { PHASE_INFO } from '../core/models';
       </section>
 
       <section class="list">
-        <div class="list-head between">داده‌ها و پشتیبان
+        <div class="list-head between">پشتیبان‌گیری
           <span class="muted" [style.color]="store.persisted() ? '#65A30D' : null">{{ store.persisted() ? 'ذخیره‌سازی دائمی فعال' : 'ذخیره‌سازی عادی' }}</span>
         </div>
+        @if (backups.failed()) {
+          <div class="list-row" style="color: var(--danger)"><tk-icon name="info" [size]="18" />آخرین پشتیبان خودکار انجام نشد. یه پشتیبان دستی بگیر.</div>
+        }
+        <div class="list-row">
+          <label class="grow" for="ab">پشتیبان خودکار</label>
+          <select id="ab" class="field" style="width: auto; height: 40px" [ngModel]="store.settings().autoBackupDays" (ngModelChange)="setAuto(+$event)">
+            <option [value]="0">خاموش</option><option [value]="1">هر روز</option><option [value]="3">هر ۳ روز</option><option [value]="7">هر ۷ روز</option>
+          </select>
+        </div>
+        <div class="list-row muted" style="line-height: 1.8; display: block">{{ lastBackup() }}</div>
         <div class="grid-2" style="padding: 4px 14px 12px">
-          <button type="button" class="btn btn-primary btn-sm" (click)="backup.download()"><tk-icon name="download" [size]="17" />پشتیبان‌گیری</button>
-          <button type="button" class="btn btn-ghost btn-sm" (click)="file.click()"><tk-icon name="upload" [size]="17" />بازیابی JSON</button>
+          <button type="button" class="btn btn-primary btn-sm" (click)="backupNow()"><tk-icon name="download" [size]="17" />ذخیره در پوشه‌ی Tasky</button>
+          <button type="button" class="btn btn-ghost btn-sm" (click)="file.click()"><tk-icon name="upload" [size]="17" />بازیابی از فایل</button>
           <input #file type="file" accept="application/json,.json" class="sr-only" (change)="restore($event)" />
         </div>
-        <div class="list-row muted">{{ lastBackup() }}</div>
+        <details class="list-row" style="display: block">
+          <summary class="small" style="cursor: pointer">پشتیبان‌گیری در آیفون چطور کار می‌کنه؟</summary>
+          <div class="muted" style="line-height: 1.9; margin-top: 6px">
+            برنامه‌های وب در آیفون اجازه ندارن بدون لمس تو فایلی روی گوشی بسازن. برای همین تسکی دو کار می‌کنه:
+            ۱) طبق زمان‌بندی، یه نسخه‌ی پشتیبان داخلی می‌سازه (۵ نسخه‌ی آخر، فقط وقتی اطلاعات تغییر کرده باشه)؛
+            ۲) وقتش که برسه یادآوری می‌کنه تا با یه لمس فایل رو ذخیره کنی. در صفحه‌ی اشتراک‌گذاری «Save to Files» رو بزن و پوشه‌ی <b>Tasky</b> رو انتخاب کن (یه بار بسازیش، آیفون یادش می‌مونه).
+            نسخه‌های داخلی با پاک شدن برنامه از بین می‌رن؛ فایل ذخیره‌شده در Files می‌مونه.
+          </div>
+        </details>
+        @if (backups.list().length) {
+          <div class="list-head small" style="padding-top: 4px">نسخه‌های داخلی</div>
+          @for (s of backups.list(); track s.at) {
+            <div class="list-row">
+              <tk-icon name="download" [size]="18" />
+              <span class="grow small">{{ snapLabel(s) }}</span>
+              <button type="button" class="btn btn-soft btn-sm" style="height: 34px" (click)="restoreSnapshot(s)">بازیابی</button>
+            </div>
+          }
+        }
         <button type="button" class="list-row" style="color: var(--danger)" (click)="wipe()"><tk-icon name="trash" [size]="20" />پاک کردن همه‌ی اطلاعات</button>
       </section>
 
       <div class="muted center" style="line-height: 1.9; padding: 4px 10px">
-        تسکی · همه‌ی اطلاعات فقط روی همین گوشی ذخیره می‌شه.<br />
+        تسکی · نسخه‌ی {{ faV(version) }} ({{ build }})<br />
+        همه‌ی اطلاعات فقط روی همین گوشی ذخیره می‌شه.<br />
         مناسبت‌های رسمی: time.ir · فونت: وزیرمتن
       </div>
     </div>
@@ -210,14 +249,18 @@ import { PHASE_INFO } from '../core/models';
 export class ProfileComponent {
   readonly store = inject(Store);
   readonly backup = inject(BackupService);
+  readonly backups = inject(AutoBackupService);
   private lock = inject(LockService);
   private quotes = inject(QuotesService);
-  private occs = inject(OccasionsService);
   private cal = inject(CalendarExport);
   private ui = inject(Ui);
+  private confirm = inject(Confirm);
   readonly fa = fa;
+  readonly faV = faDigits;
   readonly months = MONTHS;
   readonly stages = STAGES;
+  readonly version = APP_VERSION;
+  readonly build = buildLabel();
   readonly days31 = Array.from({ length: 31 }, (_, i) => i + 1);
   readonly kinds: { v: OccasionKind; t: string }[] = [
     { v: 'birthday', t: 'تولد' },
@@ -229,8 +272,8 @@ export class ProfileComponent {
   readonly occ = signal<PersonalOccasion | null>(null);
   readonly isNewOcc = signal(false);
   readonly quote = signal<Quote | null>(null);
-  private tick = signal(0);
 
+  readonly isPeriod = computed(() => this.store.mode() === 'period');
   readonly stage = computed(() => stageOf(this.store.progress().totalDone));
   readonly nextTitle = computed(() => STAGES[this.stage().index + 1]?.title ?? '');
   readonly phase = computed(() => cycleNow(this.store.cycles(), this.store.periodSettings(), this.store.today()).phase);
@@ -245,26 +288,32 @@ export class ProfileComponent {
   });
 
   readonly lastBackup = computed(() => {
-    const at = this.store.settings().lastBackupAt;
-    if (!at) return 'هنوز پشتیبانی نگرفتی. قبل از به‌روزرسانی یا تعویض گوشی حتماً پشتیبان بگیر.';
-    const d = new Date(at);
-    const key = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
-    return 'آخرین پشتیبان: ' + formatLong(key);
+    const s = this.store.settings();
+    const parts: string[] = [];
+    parts.push(s.lastBackupAt ? 'آخرین فایل پشتیبان: ' + this.dateOf(s.lastBackupAt) : 'هنوز فایل پشتیبانی ذخیره نکردی.');
+    if (s.lastSnapshotAt) parts.push('آخرین پشتیبان داخلی: ' + this.dateOf(s.lastSnapshotAt));
+    return parts.join(' · ');
   });
 
   constructor() {
     effect(() => {
       if (!this.quotes.loaded()) return;
-      const mode = this.store.mode();
+      const period = this.isPeriod();
+      const ph = this.phase();
       untracked(() =>
-        this.quote.set(this.quotes.dailyFor('profile-' + mode, mode === 'period' ? this.quotes.phaseCats(this.phase()) : this.quotes.taskyCats())),
+        this.quote.set(this.quotes.dailyFor(period ? 'period-' + ph : 'tasky', period ? this.quotes.phaseCats(ph) : this.quotes.taskyCats())),
       );
     });
   }
 
-  nextQuote(): void {
-    const cats = this.store.mode() === 'period' ? this.quotes.phaseCats(this.phase()) : this.quotes.taskyCats();
-    this.quote.set(this.quotes.draw(cats[Math.floor(Math.random() * cats.length)]));
+  private dateOf(iso: string): string {
+    const d = new Date(iso);
+    const key = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    return formatLong(key, false) + '، ساعت ' + fa(String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'));
+  }
+
+  snapLabel(s: Snapshot): string {
+    return this.dateOf(s.at) + ' · نسخه‌ی ' + faDigits(s.version);
   }
 
   adjust(k: 'cycleLength' | 'periodLength', d: number): void {
@@ -273,14 +322,27 @@ export class ProfileComponent {
     this.store.setPeriodSettings(p);
   }
 
+  setAuto(days: number): void {
+    this.store.patchSettings({ autoBackupDays: days });
+    if (days > 0) this.backups.run(true);
+  }
+
+  async backupNow(): Promise<void> {
+    const ok = await this.backup.download();
+    if (ok) {
+      await this.backups.run(true);
+      this.ui.say('پشتیبان ذخیره شد.');
+    }
+  }
+
   async pinChosen(pin: string): Promise<void> {
     await this.lock.setPin(pin);
     this.settingPin.set(false);
     this.ui.say('رمز تنظیم شد.');
   }
 
-  removePin(): void {
-    if (confirm('رمز حذف بشه؟')) {
+  async removePin(): Promise<void> {
+    if (await this.confirm.ask({ title: 'رمز حذف بشه؟', body: 'بعد از حذف، تسکی بدون رمز باز می‌شه.', ok: 'حذف رمز', danger: true })) {
       this.lock.clearPin();
       this.ui.say('رمز حذف شد.');
     }
@@ -291,7 +353,7 @@ export class ProfileComponent {
     const f = input.files?.[0];
     input.value = '';
     if (!f) return;
-    if (!confirm('اطلاعات فعلی با محتوای فایل پشتیبان جایگزین می‌شه. ادامه می‌دی؟')) return;
+    if (!(await this.confirm.ask({ title: 'بازیابی پشتیبان', body: 'اطلاعات فعلی با محتوای فایل پشتیبان جایگزین می‌شه.', ok: 'بازیابی' }))) return;
     try {
       await this.backup.restore(f);
     } catch (err) {
@@ -299,14 +361,25 @@ export class ProfileComponent {
     }
   }
 
+  async restoreSnapshot(s: Snapshot): Promise<void> {
+    if (!(await this.confirm.ask({ title: 'بازیابی نسخه‌ی داخلی', body: 'اطلاعات فعلی با نسخه‌ی ' + this.dateOf(s.at) + ' جایگزین می‌شه.', ok: 'بازیابی' }))) return;
+    await this.backups.restore(s);
+  }
+
   async wipe(): Promise<void> {
-    if (!confirm('همه‌ی کارها، مناسبت‌ها و اطلاعات چرخه برای همیشه پاک می‌شه و قابل برگشت نیست. مطمئنی؟')) return;
+    const ok = await this.confirm.ask({
+      title: 'پاک کردن همه‌ی اطلاعات',
+      body: 'همه‌ی کارها، مناسبت‌ها و اطلاعات چرخه برای همیشه پاک می‌شه و قابل برگشت نیست. اگه پشتیبان نداری، اول پشتیبان بگیر.',
+      ok: 'پاک کردن',
+      danger: true,
+    });
+    if (!ok) return;
     await this.store.wipe();
     location.hash = '#/welcome';
     location.reload();
   }
 
-  // ---- occasions ----
+  // ---- personal occasions ----
   newOccasion(): void {
     const j = jalaliOfKey(todayKey());
     this.isNewOcc.set(true);
@@ -319,7 +392,6 @@ export class ProfileComponent {
   }
 
   touch(): void {
-    this.tick.update((x) => x + 1);
     this.occ.update((o) => (o ? { ...o } : o));
   }
 
@@ -334,12 +406,11 @@ export class ProfileComponent {
     this.store.saveOccasion(clean);
     if (toPhone) this.cal.open(this.cal.occasionEvents(clean, todayKey()), 'tasky-' + clean.title.slice(0, 20));
     this.occ.set(null);
-    const next = nextOccurrence(clean, todayKey());
-    this.ui.say(clean.title + ' · ' + formatShort(next.date) + ' ذخیره شد.');
-    void this.occs;
+    this.ui.say(clean.title + ' · ' + formatShort(nextOccurrence(clean, todayKey()).date) + ' ذخیره شد.');
   }
 
-  deleteOccasion(o: PersonalOccasion): void {
+  async deleteOccasion(o: PersonalOccasion): Promise<void> {
+    if (!(await this.confirm.ask({ title: 'حذف «' + o.title + '»؟', ok: 'حذف', danger: true }))) return;
     this.store.deleteOccasion(o.id);
     this.occ.set(null);
     this.ui.say('حذف شد.');

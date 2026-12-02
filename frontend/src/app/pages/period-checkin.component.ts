@@ -14,7 +14,7 @@ import { MahgolComponent } from '../avatars/mahgol.component';
   imports: [FormsModule, IconComponent, MahgolComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="screen no-nav" style="gap: 18px">
+    <div class="screen" style="gap: 18px">
       <header class="between">
         <button class="icon-btn" type="button" aria-label="بازگشت" (click)="back()"><tk-icon name="right" [size]="18" /></button>
         <div class="center">

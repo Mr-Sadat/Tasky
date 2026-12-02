@@ -1,11 +1,12 @@
 import { Injectable, computed, signal } from '@angular/core';
 import { dbAll, dbClear, dbSet, requestPersistence } from './db';
+import { APP_VERSION } from './version';
 import { DateKey, addDays, todayKey } from './jalali';
 import {
   Cycle, DEFAULT_SETTINGS, DayLog, MonthSummary, PeriodSettings, PersonalOccasion, Profile, Progress,
   Series, Settings, Task, uid,
 } from './models';
-import { Bag, materializeSeries, purgeTasks, touchStreak } from './logic';
+import { Bag, Snapshot, hashString, materializeSeries, purgeTasks, stableStringify, touchStreak } from './logic';
 import { applyRetention, sortCycles } from './cycle';
 
 export const SCHEMA_VERSION = 1;
@@ -242,27 +243,51 @@ export class Store {
 
   // ---------- backup ----------
 
-  exportData(): object {
+  /** Everything needed to restore the app. Never contains the PIN. */
+  backupData(): Record<string, unknown> {
     return {
-      app: 'tasky',
-      schema: SCHEMA_VERSION,
-      exportedAt: new Date().toISOString(),
-      data: {
-        profile: this.profile(), settings: { ...this.settings(), pin: undefined }, tasks: this.tasks(),
-        series: this.series(), occasions: this.occasions(), progress: this.progress(), summaries: this.summaries(),
-        cycles: this.cycles(), logs: this.logs(), periodSettings: this.periodSettings(), bags: this.bags(),
-      },
+      profile: this.profile(), settings: { ...this.settings(), pin: undefined }, tasks: this.tasks(),
+      series: this.series(), occasions: this.occasions(), progress: this.progress(), summaries: this.summaries(),
+      cycles: this.cycles(), logs: this.logs(), periodSettings: this.periodSettings(), bags: this.bags(),
     };
+  }
+
+  /** Hash of the user's data, ignoring backup bookkeeping and quote rotation, to detect real changes. */
+  dataHash(): string {
+    const d = this.backupData();
+    const s = { ...(d['settings'] as Record<string, unknown>) };
+    for (const k of ['lastBackupAt', 'lastSnapshotAt', 'lastSnapshotHash', 'lastExportHash', 'backupFailedAt']) delete s[k];
+    return hashString(stableStringify({ ...d, settings: s, bags: undefined }));
+  }
+
+  exportData(): object {
+    return { app: 'tasky', schema: SCHEMA_VERSION, version: APP_VERSION, exportedAt: new Date().toISOString(), data: this.backupData() };
   }
 
   async importData(json: unknown): Promise<void> {
     const o = json as { app?: string; schema?: number; data?: Record<string, unknown> };
     if (!o || o.app !== 'tasky' || !o.data || typeof o.data !== 'object') throw new Error('این فایل پشتیبان تسکی نیست.');
     if ((o.schema ?? 0) > SCHEMA_VERSION) throw new Error('این پشتیبان با نسخه‌ی جدیدتری از تسکی ساخته شده.');
-    const keep = this.settings().pin;
+    const keepPin = this.settings().pin; // a PIN set on THIS device stays; a PIN inside a backup never comes back
+    const snapshots = (await dbAll())['snapshots'];
     await dbClear();
-    for (const [k, v] of Object.entries(o.data)) await dbSet(k, v);
-    if (keep) await dbSet('settings', { ...(o.data['settings'] as object), pin: keep });
+    for (const [k, v] of Object.entries(o.data)) {
+      if (k === 'settings') continue;
+      await dbSet(k, v);
+    }
+    const settings = { ...((o.data['settings'] as object) ?? {}), pin: keepPin };
+    await dbSet('settings', settings);
+    if (snapshots) await dbSet('snapshots', snapshots);
+  }
+
+  // ---------- automatic snapshots (kept inside the app) ----------
+
+  async snapshots(): Promise<Snapshot[]> {
+    return ((await dbAll())['snapshots'] as Snapshot[]) ?? [];
+  }
+
+  async saveSnapshots(list: Snapshot[]): Promise<void> {
+    await dbSet('snapshots', list);
   }
 
   async wipe(): Promise<void> {

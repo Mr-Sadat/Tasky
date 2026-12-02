@@ -5,6 +5,7 @@ import { provideRouter, withHashLocation, withInMemoryScrolling } from '@angular
 import { routes } from './app.routes';
 import { Store } from './core/store.service';
 import { AlarmService, LockService, OccasionsService, QuotesService } from './core/services';
+import { AutoBackupService, UpdateService } from './core/system';
 
 export const appConfig: ApplicationConfig = {
   providers: [
@@ -18,9 +19,13 @@ export const appConfig: ApplicationConfig = {
       const quotes = inject(QuotesService);
       const lock = inject(LockService);
       const alarm = inject(AlarmService);
+      const updates = inject(UpdateService);
+      const backups = inject(AutoBackupService);
       await store.init();
       lock.start();
       alarm.start();
+      updates.start();
+      backups.start();
       // Data files load in the background; cached copies are used offline.
       occ.load();
       quotes.load();

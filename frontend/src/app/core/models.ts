@@ -80,6 +80,12 @@ export interface Settings {
   backupReminderDays: number;
   notifyInApp: boolean;
   installHintDismissed?: boolean;
+  /** Automatic backup interval in days (0 = off). */
+  autoBackupDays: number;
+  lastSnapshotAt?: string;
+  lastSnapshotHash?: string;
+  lastExportHash?: string;
+  backupFailedAt?: string;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -89,6 +95,7 @@ export const DEFAULT_SETTINGS: Settings = {
   lockAfterSec: 60,
   backupReminderDays: 14,
   notifyInApp: true,
+  autoBackupDays: 3,
 };
 
 export interface MonthSummary {

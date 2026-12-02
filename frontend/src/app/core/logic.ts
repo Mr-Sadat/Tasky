@@ -192,3 +192,71 @@ export function parseQuick(input: string): QuickParse {
   out.title = s.replace(/\s+/g, ' ').trim();
   return out;
 }
+
+// ---------- Backups ----------
+
+/** FNV-1a 32-bit hash of a string, as 8 hex chars. Used to skip backups when nothing changed. */
+export function hashString(s: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return (h >>> 0).toString(16).padStart(8, '0');
+}
+
+/** Stable JSON (sorted keys) so the same data always gives the same hash. */
+export function stableStringify(v: unknown): string {
+  if (v === null || typeof v !== 'object') return JSON.stringify(v ?? null);
+  if (Array.isArray(v)) return '[' + v.map(stableStringify).join(',') + ']';
+  const o = v as Record<string, unknown>;
+  return '{' + Object.keys(o).filter((k) => o[k] !== undefined).sort().map((k) => JSON.stringify(k) + ':' + stableStringify(o[k])).join(',') + '}';
+}
+
+export interface Snapshot {
+  at: string;
+  hash: string;
+  version: string;
+  data: object;
+}
+
+export const KEEP_SNAPSHOTS = 5;
+
+/**
+ * Decides whether an automatic backup is due and adds it.
+ * Returns the new list, or null when nothing should be written (off, not due, or unchanged data).
+ */
+export function autoSnapshot(
+  list: Snapshot[],
+  data: object,
+  hash: string,
+  version: string,
+  now: Date,
+  intervalDays: number,
+  lastAt: string | undefined,
+  force = false,
+): Snapshot[] | null {
+  if (!force) {
+    if (intervalDays <= 0) return null;
+    if (lastAt && now.getTime() - new Date(lastAt).getTime() < intervalDays * 86400000) return null;
+  }
+  if (list.length && list[0].hash === hash) return null;
+  return [{ at: now.toISOString(), hash, version, data }, ...list].slice(0, KEEP_SNAPSHOTS);
+}
+
+/** Should we remind the user to export a backup file? */
+export function exportDue(intervalDays: number, lastExportAt: string | undefined, lastExportHash: string | undefined, hash: string, now: Date, createdAt?: string): boolean {
+  if (intervalDays <= 0 || lastExportHash === hash) return false;
+  const since = lastExportAt ?? createdAt;
+  if (!since) return true;
+  return now.getTime() - new Date(since).getTime() >= intervalDays * 86400000;
+}
+
+// ---------- Navigation ----------
+
+/** The bottom bar shows on every screen after onboarding (the print stylesheet hides it on paper). */
+export function showNavFor(url: string, onboarded: boolean): boolean {
+  if (!onboarded) return false;
+  const path = url.split('?')[0].split('#')[0];
+  return !(path === '/welcome' || path.startsWith('/welcome/'));
+}
