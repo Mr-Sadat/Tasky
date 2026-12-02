@@ -91,7 +91,7 @@ import { JavanehComponent, JavanehMood } from '../avatars/javaneh.component';
         @for (item of timeline(); track item.key) {
           @if (item.now) {
             <div class="row" style="gap: 8px" aria-label="اکنون">
-              <div style="width: 42px; font-size: 12px; color: var(--danger); font-weight: 800">{{ fa(item.label) }}</div>
+              <div style="width: 42px; font-size: 12px; color: var(--danger); font-weight: 800">{{ fa(item.label ?? "") }}</div>
               <div class="grow" style="height: 2px; background: var(--danger); border-radius: 2px; position: relative">
                 <span style="position: absolute; right: -4px; top: -4px; width: 10px; height: 10px; border-radius: 50%; background: var(--danger)"></span>
               </div>
