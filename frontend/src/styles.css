@@ -199,6 +199,8 @@ textarea.field { height: auto; padding: 10px 14px; resize: none; line-height: 1.
   display: flex; flex-direction: column; gap: 16px; animation: sheet-up .28s cubic-bezier(.2, .9, .3, 1) both;
 }
 .theme-tasky-m .sheet, .theme-tasky-f .sheet { background: #181c22; }
+.sheet > * { flex-shrink: 0; }
+.screen > * { flex-shrink: 0; }
 .sheet .grab { align-self: center; width: 40px; height: 5px; border-radius: 3px; background: var(--surface-3); flex: none; }
 @keyframes sheet-up { from { transform: translate(-50%, 100%); } to { transform: translate(-50%, 0); } }
 .overlay { position: fixed; inset: 0; z-index: 60; background: var(--bg); display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px; gap: 18px; text-align: center; }
