@@ -77,15 +77,17 @@ html, body {
   font-family: 'Vazirmatn', system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif;
   -webkit-tap-highlight-color: transparent;
   -webkit-font-smoothing: antialiased;
-  overscroll-behavior: none;
-  /* App-like: no horizontal page movement, no pinch/double-tap zoom; vertical scrolling stays. */
+  /* App-like: no horizontal page movement, no pinch/double-tap zoom; vertical scrolling stays.
+     overflow-x: clip (not hidden) so <body> never becomes its own scroll container — with
+     overscroll-behavior that combination blocked all scrolling in 2.1.0–2.1.2. */
   width: 100%;
   max-width: 100%;
-  overflow-x: hidden;
+  overflow-x: clip;
   touch-action: pan-y;
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
 }
+html { overscroll-behavior-x: none; }
 /* iOS zooms into any focused field whose text is under 16px. */
 input, select, textarea { font-size: 16px !important; }
 button, a { touch-action: manipulation; }
