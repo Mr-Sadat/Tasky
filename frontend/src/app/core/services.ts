@@ -424,6 +424,7 @@ export class BackupService {
       throw new Error('فایل JSON معتبر نیست.');
     }
     await this.store.importData(json);
+    location.hash = '#/';
     location.reload();
   }
 }

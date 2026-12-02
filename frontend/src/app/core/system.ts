@@ -135,6 +135,7 @@ export class AutoBackupService {
 
   async restore(s: Snapshot): Promise<void> {
     await this.store.importData(s.data);
+    location.hash = '#/';
     location.reload();
   }
 }

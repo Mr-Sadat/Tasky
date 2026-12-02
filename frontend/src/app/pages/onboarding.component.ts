@@ -279,6 +279,7 @@ export class OnboardingComponent {
     try {
       const text = await f.text();
       await this.store.importData(JSON.parse(text));
+      location.hash = '#/';
       location.reload();
     } catch (err) {
       this.ui.say((err as Error).message || 'بازیابی انجام نشد.');

@@ -31,7 +31,7 @@ const check = (name, ok, extra = '') => { results.push({ name, ok: !!ok, extra }
 
   // ---------- Welcome & onboarding ----------
   await page.goto(BASE, { waitUntil: 'networkidle' });
-  const VER = process.env.VER || '۲.۱.۱';
+  const VER = process.env.VER || '۲.۱.۲';
   check('welcome shows version ' + VER, await page.getByText('نسخه‌ی ' + VER).isVisible());
   await shot('01-welcome');
   await page.getByRole('button', { name: 'شروع' }).click();
@@ -114,7 +114,7 @@ const check = (name, ok, extra = '') => { results.push({ name, ok: !!ok, extra }
   await dl.saveAs(backupPath);
   const bk = JSON.parse(fs.readFileSync(backupPath, 'utf8'));
   check('backup file name', /^Tasky-backup-14\d\d-\d\d-\d\d\.json$/.test(dl.suggestedFilename()), dl.suggestedFilename());
-  check('backup contains tasks and no PIN', bk.app === 'tasky' && bk.version === (process.env.VERSION_ASCII || '2.1.1') && bk.data.tasks.length === 2 && !bk.data.settings.pin);
+  check('backup contains tasks and no PIN', bk.app === 'tasky' && bk.version === (process.env.VERSION_ASCII || '2.1.2') && bk.data.tasks.length === 2 && !bk.data.settings.pin);
   await page.waitForTimeout(400);
   t = await body();
   check('profile shows last successful backup date', t.includes('آخرین فایل پشتیبان'));
@@ -245,7 +245,8 @@ const check = (name, ok, extra = '') => { results.push({ name, ok: !!ok, extra }
   await page.waitForTimeout(1200);
   check('forgot PIN: restored without lock', (await page.getByText('رمز تسکی رو وارد کن').count()) === 0);
   await page.locator('.screen').first().waitFor();
-  check('forgot PIN: data restored', (await page.locator('.screen').first().innerText()).includes('سارا'));
+  const restoredText = await page.locator('.screen').first().innerText();   check('forgot PIN: restore lands on home, not welcome', !page.url().includes('welcome'), page.url());
+  check('forgot PIN: data restored', restoredText.includes('سارا'));
   await page.goto(BASE + '#/today');
   await page.waitForTimeout(600);
   check('forgot PIN: tasks restored', await page.getByText('کلاس زبان انگلیسی').isVisible());

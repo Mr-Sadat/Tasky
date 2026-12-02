@@ -13,6 +13,13 @@ const femaleOnly: CanActivateFn = () => {
   return s.isFemale() ? true : inject(Router).parseUrl('/today');
 };
 
+/** Welcome is only for new users; after onboarding (or a restore) go home. */
+const welcomeOnly: CanActivateFn = () => {
+  const s = inject(Store);
+  if (!s.profile()?.onboarded) return true;
+  return inject(Router).parseUrl(s.mode() === 'period' ? '/period' : '/today');
+};
+
 const home: CanActivateFn = () => {
   const s = inject(Store);
   const r = inject(Router);
@@ -22,7 +29,7 @@ const home: CanActivateFn = () => {
 
 export const routes: Routes = [
   { path: '', pathMatch: 'full', canActivate: [home], children: [] },
-  { path: 'welcome', loadComponent: () => import('./pages/onboarding.component').then((m) => m.OnboardingComponent) },
+  { path: 'welcome', canActivate: [welcomeOnly], loadComponent: () => import('./pages/onboarding.component').then((m) => m.OnboardingComponent) },
   { path: 'today', canActivate: [needsProfile], loadComponent: () => import('./pages/today.component').then((m) => m.TodayComponent) },
   { path: 'calendar', canActivate: [needsProfile], loadComponent: () => import('./pages/calendar.component').then((m) => m.CalendarComponent) },
   { path: 'dashboard', canActivate: [needsProfile], loadComponent: () => import('./pages/dashboard.component').then((m) => m.DashboardComponent) },
