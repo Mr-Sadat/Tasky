@@ -260,3 +260,11 @@ export function showNavFor(url: string, onboarded: boolean): boolean {
   const path = url.split('?')[0].split('#')[0];
   return !(path === '/welcome' || path.startsWith('/welcome/'));
 }
+
+/** Which mode a screen belongs to (null = shared screen such as Profile). */
+export function modeForUrl(url: string): 'tasky' | 'period' | null {
+  const path = url.split('?')[0].split('#')[0];
+  if (path === '/period' || path.startsWith('/period/')) return 'period';
+  if (['/today', '/calendar', '/dashboard'].some((p) => path === p || path.startsWith(p + '/'))) return 'tasky';
+  return null;
+}

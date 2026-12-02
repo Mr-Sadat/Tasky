@@ -139,10 +139,11 @@ const check = (name, ok, extra = '') => { results.push({ name, ok: !!ok, extra }
   check('period dashboard: key numbers', t.includes('پریود بعدی') && t.includes('پنجره‌ی باروری') && t.includes('میانگین چرخه') && t.includes('نظم چرخه'));
   check('period dashboard: timeline, 7 days, symptoms, lengths', t.includes('مسیر این چرخه') && t.includes('۷ روز اخیر') && t.includes('علائم این چرخه') && t.includes('طول چرخه‌های اخیر'));
   await shot('07-period-dashboard');
-  await page.mouse.wheel(0, 800);
+  await page.evaluate(() => window.scrollTo(0, 750));
   await shot('08-period-dashboard-2');
-  await page.mouse.wheel(0, 900);
+  await page.evaluate(() => window.scrollTo(0, 1500));
   await shot('09-period-dashboard-3');
+  await page.evaluate(() => window.scrollTo(0, 0));
   await noHScroll('period dashboard');
 
   // ---------- Reports: nav visible ----------
@@ -243,10 +244,12 @@ const check = (name, ok, extra = '') => { results.push({ name, ok: !!ok, extra }
   await page.waitForEvent('load');
   await page.waitForTimeout(1200);
   check('forgot PIN: restored without lock', (await page.getByText('رمز تسکی رو وارد کن').count()) === 0);
-  check('forgot PIN: data restored', (await page.locator('.screen').innerText()).includes('سارا'));
+  await page.locator('.screen').first().waitFor();
+  check('forgot PIN: data restored', (await page.locator('.screen').first().innerText()).includes('سارا'));
   await page.goto(BASE + '#/today');
   await page.waitForTimeout(600);
   check('forgot PIN: tasks restored', await page.getByText('کلاس زبان انگلیسی').isVisible());
+  check('mode follows screen (tasky nav on Today)', await nav('امروز').isVisible() && (await page.getByRole('button', { name: 'تسکی', exact: true }).getAttribute('aria-pressed')) === 'true');
   await shot('15-restored');
 
   // ---------- Data files ----------

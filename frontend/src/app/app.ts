@@ -4,7 +4,7 @@ import { filter } from 'rxjs';
 import { Store } from './core/store.service';
 import { AlarmService, BackupService, LockService } from './core/services';
 import { AutoBackupService, UpdateService } from './core/system';
-import { showNavFor } from './core/logic';
+import { modeForUrl, showNavFor } from './core/logic';
 import { APP_VERSION } from './core/version';
 import { BottomNavComponent, IconComponent, Ui } from './shared/ui';
 import { ConfirmComponent } from './shared/confirm';
@@ -123,7 +123,11 @@ export class App {
 
   constructor() {
     this.router.events.pipe(filter((e) => e instanceof NavigationEnd)).subscribe((e) => {
-      this.url.set((e as NavigationEnd).urlAfterRedirects);
+      const url = (e as NavigationEnd).urlAfterRedirects;
+      this.url.set(url);
+      // Keep the mode in step with the screen (e.g. after a restore or a deep link).
+      const m = modeForUrl(url);
+      if (m && this.store.isFemale() && this.store.settings().mode !== m) this.store.patchSettings({ mode: m });
     });
     effect(() => {
       const t = this.theme();

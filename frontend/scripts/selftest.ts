@@ -6,7 +6,7 @@ import {
 } from '../src/app/core/jalali';
 import { cycleNow, computeStats, applyRetention, dayKind, phaseForDay } from '../src/app/core/cycle';
 import { buildIcs, fold } from '../src/app/core/ics';
-import { autoSnapshot, exportDue, hashString, showNavFor, stableStringify, KEEP_SNAPSHOTS, parseQuick, purgeTasks, drawFromBag, touchStreak, liveStreak, stageOf, nextOccurrence, seriesOccursOn, materializeSeries } from '../src/app/core/logic';
+import { modeForUrl, autoSnapshot, exportDue, hashString, showNavFor, stableStringify, KEEP_SNAPSHOTS, parseQuick, purgeTasks, drawFromBag, touchStreak, liveStreak, stageOf, nextOccurrence, seriesOccursOn, materializeSeries } from '../src/app/core/logic';
 import { Task, Series } from '../src/app/core/models';
 import { APP_VERSION, RELEASES, compareVersions, pendingReleases } from '../src/app/core/version';
 import { buildPdf } from '../src/app/core/pdf';
@@ -245,6 +245,9 @@ t('bottom nav visible on every screen after onboarding', () => {
   for (const u of ['/today', '/calendar', '/dashboard', '/profile', '/period', '/period/reports', '/period/report', '/period/checkin', '/period/calendar'])
     assert.equal(showNavFor(u, true), true, u);
   assert.equal(showNavFor('/welcome', true), false);
+  assert.equal(modeForUrl('/today'), 'tasky');
+  assert.equal(modeForUrl('/period/reports'), 'period');
+  assert.equal(modeForUrl('/profile'), null);
   assert.equal(showNavFor('/today', false), false);
 });
 
