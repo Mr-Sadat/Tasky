@@ -1,0 +1,101 @@
+/** Builds iCalendar (.ics) files so the phone's own Calendar app rings the alarm. */
+import { DateKey, addDays, dateAt } from './jalali';
+
+export interface IcsEvent {
+  uid: string;
+  title: string;
+  date: DateKey;
+  time?: string; // "HH:MM"; omitted = all-day
+  duration?: number; // minutes
+  description?: string;
+  alarms: number[]; // minutes before start (0 = at start)
+  allDayAlarmHour?: string; // for all-day events, e.g. "09:00" on that day
+  rrule?: string; // e.g. "FREQ=WEEKLY"
+}
+
+const pad = (n: number) => (n < 10 ? '0' : '') + n;
+
+function stamp(d: Date): string {
+  return (
+    d.getUTCFullYear() + pad(d.getUTCMonth() + 1) + pad(d.getUTCDate()) + 'T' +
+    pad(d.getUTCHours()) + pad(d.getUTCMinutes()) + pad(d.getUTCSeconds()) + 'Z'
+  );
+}
+
+/** Floating local time: the device interprets it in its own time zone. */
+function local(d: Date): string {
+  return d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + 'T' + pad(d.getHours()) + pad(d.getMinutes()) + '00';
+}
+
+function dateOnly(k: DateKey): string {
+  return k.replace(/-/g, '');
+}
+
+export function escapeText(s: string): string {
+  return s.replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/,/g, '\\,').replace(/;/g, '\\;');
+}
+
+/** RFC 5545 line folding at 75 octets, never splitting a UTF-8 character. */
+export function fold(line: string): string {
+  const enc = new TextEncoder();
+  const out: string[] = [];
+  let cur = '';
+  let bytes = 0;
+  for (const ch of line) {
+    const b = enc.encode(ch).length;
+    const limit = out.length === 0 ? 75 : 74;
+    if (bytes + b > limit) {
+      out.push(cur);
+      cur = '';
+      bytes = 0;
+    }
+    cur += ch;
+    bytes += b;
+  }
+  out.push(cur);
+  return out.join('\r\n ');
+}
+
+export function buildIcs(events: IcsEvent[], now = new Date()): string {
+  const lines: string[] = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//Tasky//FA//',
+    'CALSCALE:GREGORIAN',
+    'METHOD:PUBLISH',
+  ];
+  for (const e of events) {
+    lines.push('BEGIN:VEVENT');
+    lines.push('UID:' + e.uid + '@tasky.app');
+    lines.push('DTSTAMP:' + stamp(now));
+    if (e.time) {
+      const start = dateAt(e.date, e.time);
+      const end = new Date(start.getTime() + (e.duration || 30) * 60000);
+      lines.push('DTSTART:' + local(start));
+      lines.push('DTEND:' + local(end));
+    } else {
+      lines.push('DTSTART;VALUE=DATE:' + dateOnly(e.date));
+      lines.push('DTEND;VALUE=DATE:' + dateOnly(addDays(e.date, 1)));
+    }
+    if (e.rrule) lines.push('RRULE:' + e.rrule);
+    lines.push('SUMMARY:' + escapeText(e.title));
+    if (e.description) lines.push('DESCRIPTION:' + escapeText(e.description));
+    for (const a of e.alarms) {
+      lines.push('BEGIN:VALARM');
+      lines.push('ACTION:DISPLAY');
+      lines.push('DESCRIPTION:' + escapeText(e.title));
+      if (e.time) {
+        lines.push('TRIGGER:' + (a <= 0 ? 'PT0M' : '-PT' + a + 'M'));
+      } else {
+        // All-day: alarm `a` days before at the given hour.
+        const [h, m] = (e.allDayAlarmHour || '09:00').split(':').map(Number);
+        const mins = h * 60 + m - a * 1440;
+        lines.push('TRIGGER:' + (mins >= 0 ? 'PT' + mins + 'M' : '-PT' + -mins + 'M'));
+      }
+      lines.push('END:VALARM');
+    }
+    lines.push('END:VEVENT');
+  }
+  lines.push('END:VCALENDAR');
+  return lines.map(fold).join('\r\n') + '\r\n';
+}
