@@ -45,8 +45,8 @@ def main() -> int:
             s = s.replace('__BUILD_SHA__', build)
             open(p, 'w', encoding='utf-8').write(s)
             replaced += 1
-        if f'"{version}"' in s or f"'{version}'" in s or f'version:"{version}"' in s:
-            found_version = True
+        if version in s:
+            found_version = name
     if not replaced:
         print('ERROR: __BUILD_SHA__ not found in any bundle')
         return 1
@@ -78,7 +78,7 @@ def main() -> int:
             files.append(rel)
     files.sort()
     json.dump(files, open(os.path.join(DIST, 'precache.json'), 'w'), separators=(',', ':'))
-    print(f'postbuild: version {version}, build {build}, {len(files)} files precached, {replaced} bundle(s) stamped')
+    print(f'postbuild: version {version} (in {found_version}), build {build}, {len(files)} files precached, {replaced} bundle(s) stamped')
     return 0
 
 
