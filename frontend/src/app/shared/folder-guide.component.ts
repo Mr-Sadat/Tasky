@@ -48,7 +48,7 @@ export class FolderGuideComponent {
   readonly dontShow = signal(false);
   readonly folder = computed(() => FOLDER_NAMES[this.guide.open()?.kind ?? 'backup']);
   readonly what = computed(() => (this.guide.open()?.kind === 'report' ? 'گزارش‌های PDF' : 'پشتیبان‌ها'));
-  readonly title = computed(() => (this.guide.open()?.kind === 'report' ? 'گزارش‌ها در پوشه‌ی «Tasky Reports»' : 'پشتیبان‌ها در پوشه‌ی «Tasky»'));
+  readonly title = computed(() => (this.guide.open()?.kind === 'report' ? 'گزارش‌ها در پوشه‌ی «\u2068Tasky Reports\u2069»' : 'پشتیبان‌ها در پوشه‌ی «\u2068Tasky\u2069»'));
 
   go(): void {
     if (this.dontShow()) this.store.patchSettings({ folderGuideDismissed: true });

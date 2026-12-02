@@ -391,7 +391,7 @@ export class ProfileComponent {
 
   private async loadFolder(): Promise<void> {
     const n = await this.files.folderName('backup');
-    this.folderLabel.set(n ? 'پشتیبان‌ها مستقیم در پوشه‌ی «' + n + '» ذخیره می‌شوند.' : this.noFolder);
+    this.folderLabel.set(n ? 'پشتیبان‌ها مستقیم در پوشه‌ی «\u2068' + n + '\u2069» ذخیره می‌شوند.' : this.noFolder);
   }
 
   async changeFolder(): Promise<void> {

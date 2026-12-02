@@ -140,9 +140,9 @@ const check = (name, ok, extra = '') => { results.push({ name, ok: !!ok, extra }
     navigator.share = async (d) => { window.__shared.push(d.files.map((f) => f.name)); };
   });
   await page.getByRole('button', { name: 'ذخیره در پوشه‌ی Tasky' }).click();
-  await page.getByRole('dialog', { name: /پوشه‌ی «Tasky»/ }).waitFor({ timeout: 5000 });
+  await page.getByRole('dialog', { name: /پوشه‌ی «.?Tasky.?»/ }).waitFor({ timeout: 5000 });
   await shot('06b-folder-guide');
-  const guideText = await page.getByRole('dialog', { name: /پوشه‌ی «Tasky»/ }).innerText();
+  const guideText = await page.getByRole('dialog', { name: /پوشه‌ی «.?Tasky.?»/ }).innerText();
   check('folder guide: explains Save to Files + Tasky folder', guideText.includes('ذخیره در فایل‌ها') && guideText.includes('Tasky'));
   await page.getByRole('checkbox').check();
   await page.getByRole('button', { name: 'فهمیدم، ذخیره کن' }).click();
@@ -152,7 +152,7 @@ const check = (name, ok, extra = '') => { results.push({ name, ok: !!ok, extra }
   await page.getByRole('button', { name: 'ذخیره در پوشه‌ی Tasky' }).click();
   await page.waitForTimeout(400);
   shared = await page.evaluate(() => window.__shared);
-  check('folder guide: not shown again after "don\'t show again"', shared.length === 2 && (await page.getByRole('dialog', { name: /پوشه‌ی «Tasky»/ }).count()) === 0);
+  check('folder guide: not shown again after "don\'t show again"', shared.length === 2 && (await page.getByRole('dialog', { name: /پوشه‌ی «.?Tasky.?»/ }).count()) === 0);
 
   // Share my progress
   await nav('امروز').click();
@@ -304,7 +304,7 @@ const check = (name, ok, extra = '') => { results.push({ name, ok: !!ok, extra }
   check('forgot PIN: restored without lock', (await page.getByText('رمز تسکی رو وارد کن').count()) === 0);
   await page.locator('.screen').first().waitFor();
   const restoredText = await page.locator('.screen').first().innerText();   check('forgot PIN: restore lands on home, not welcome', !page.url().includes('welcome'), page.url());
-  check('forgot PIN: data restored', restoredText.includes('سارا'));
+  check('forgot PIN: data restored', restoredText.includes('مینا'));
   await page.goto(BASE + '#/today');
   await page.waitForTimeout(600);
   check('forgot PIN: tasks restored', await page.getByText('کلاس زبان انگلیسی').isVisible());

@@ -114,27 +114,33 @@ export function storyPalette(tier: StoryTier, male: boolean): Palette {
     : { bg: '#fde8ec', fg: '#2b1d22', mut: '#6b5a60', acc: '#c2365f', card: '#ffffff', bar0: '#efcdd5' };
 }
 
-/** Javaneh's three story moods as SVG (132×132 artboard). */
+/** Javaneh (the app's sprout) in three story moods, as standalone SVG (200×200). */
 export function storyAvatarSvg(tier: StoryTier): string {
-  let face: string;
-  let leaves: string;
-  if (tier === 'ahead') {
-    face =
-      '<path d="M50 84 q6 -7 12 0" stroke="#1d2b22" stroke-width="3" fill="none" stroke-linecap="round"/><path d="M70 84 q6 -7 12 0" stroke="#1d2b22" stroke-width="3" fill="none" stroke-linecap="round"/><path d="M54 94 Q66 108 78 94 Z" fill="#1d2b22"/>';
-    leaves =
-      '<path d="M66 64 C44 60 30 42 32 22 C52 26 66 42 66 64Z" fill="#7fd39c"/><path d="M66 56 C88 52 102 34 100 14 C80 18 66 34 66 56Z" fill="#5cc082"/><path d="M20 30 l4 -10 l4 10 l10 4 l-10 4 l-4 10 l-4 -10 l-10 -4Z" fill="#f2c94c"/><path d="M108 50 l3 -7 l3 7 l7 3 l-7 3 l-3 7 l-3 -7 l-7 -3Z" fill="#f2c94c"/>';
-  } else if (tier === 'ok') {
-    face =
-      '<circle cx="57" cy="84" r="3.4" fill="#1d2b22"/><circle cx="75" cy="84" r="3.4" fill="#1d2b22"/><path d="M57 94 Q66 102 75 94" stroke="#1d2b22" stroke-width="3" fill="none" stroke-linecap="round"/>';
-    leaves =
-      '<path d="M66 68 C48 64 38 50 40 34 C56 38 66 50 66 68Z" fill="#7fd39c"/><path d="M66 60 C84 56 94 42 92 26 C76 30 66 42 66 60Z" fill="#5cc082"/>';
-  } else {
-    face =
-      '<path d="M52 86 q5 4 10 0" stroke="#1d2b22" stroke-width="3" fill="none" stroke-linecap="round"/><path d="M70 86 q5 4 10 0" stroke="#1d2b22" stroke-width="3" fill="none" stroke-linecap="round"/><path d="M59 97 Q66 101 73 97" stroke="#1d2b22" stroke-width="3" fill="none" stroke-linecap="round"/>';
-    leaves =
-      '<path d="M66 72 C50 74 38 66 34 54 C48 50 62 58 66 72Z" fill="#8fd3a6"/><path d="M66 66 C80 60 90 48 90 34 C76 38 66 50 66 66Z" fill="#6cc08b"/><path d="M96 104 l14 -8 l10 6 l-4 4 l-8 -3 l-8 6Z" fill="#7aa7d9"/><circle cx="118" cy="112" r="2" fill="#7aa7d9"/><circle cx="114" cy="120" r="2" fill="#7aa7d9"/>';
-  }
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="132" height="132" viewBox="0 0 132 132"><ellipse cx="66" cy="118" rx="36" ry="8" fill="rgba(0,0,0,0.13)"/><path d="M38 100 h56 l-6 20 h-44Z" fill="#e3a083"/><path d="M66 100 V64" stroke="#3f8f5a" stroke-width="5" stroke-linecap="round"/>${leaves}${face}</svg>`;
+  const leaves =
+    tier === 'behind'
+      ? '<g transform="rotate(12 100 84)"><path d="M100 84 C 96 60, 118 46, 134 48 C 132 66, 116 80, 100 84 Z" fill="url(#lf)"/></g><g transform="rotate(-6 100 84)"><path d="M100 84 C 102 64, 84 54, 68 56 C 70 72, 86 82, 100 84 Z" fill="#84CC16"/></g>'
+      : '<path d="M100 84 C 96 60, 118 46, 134 48 C 132 66, 116 80, 100 84 Z" fill="url(#lf)"/><path d="M100 84 C 102 64, 84 54, 68 56 C 70 72, 86 82, 100 84 Z" fill="#84CC16"/>';
+  const arms =
+    tier === 'ahead'
+      ? '<ellipse cx="44" cy="96" rx="9" ry="14" fill="#14B8A6" transform="rotate(-30 44 96)"/><ellipse cx="156" cy="96" rx="9" ry="14" fill="#14B8A6" transform="rotate(30 156 96)"/>'
+      : '<ellipse cx="46" cy="140" rx="9" ry="13" fill="#14B8A6" transform="rotate(20 46 140)"/><ellipse cx="154" cy="140" rx="9" ry="13" fill="#14B8A6" transform="rotate(-20 154 140)"/>';
+  const eyes =
+    tier === 'ahead'
+      ? '<path d="M72 128 q8 -9 16 0" stroke="#062523" stroke-width="4.5" fill="none" stroke-linecap="round"/><path d="M112 128 q8 -9 16 0" stroke="#062523" stroke-width="4.5" fill="none" stroke-linecap="round"/>'
+      : tier === 'ok'
+        ? '<ellipse cx="80" cy="126" rx="7.5" ry="9.5" fill="#062523"/><ellipse cx="120" cy="126" rx="7.5" ry="9.5" fill="#062523"/><circle cx="77.5" cy="122" r="2.8" fill="#fff"/><circle cx="117.5" cy="122" r="2.8" fill="#fff"/>'
+        : '<ellipse cx="80" cy="130" rx="7" ry="7.5" fill="#062523"/><ellipse cx="120" cy="130" rx="7" ry="7.5" fill="#062523"/><circle cx="78" cy="127" r="2.4" fill="#fff"/><circle cx="118" cy="127" r="2.4" fill="#fff"/><path d="M70 114 q8 -6 18 -2 M130 114 q-8 -6 -18 -2" stroke="#062523" stroke-width="3" fill="none" stroke-linecap="round"/>';
+  const mouth =
+    tier === 'ahead'
+      ? '<path d="M84 142 q16 18 32 0 z" fill="#062523"/><path d="M92 150 q8 6 16 0 z" fill="#FB7185"/>'
+      : tier === 'ok'
+        ? '<path d="M86 145 q14 12 28 0" stroke="#062523" stroke-width="3.5" fill="none" stroke-linecap="round"/><path d="M92 147 q8 7 16 0 z" fill="#FB7185" opacity=".8"/>'
+        : '<path d="M90 151 q10 5 20 0" stroke="#062523" stroke-width="3.5" fill="none" stroke-linecap="round"/>';
+  const extra =
+    tier === 'ahead'
+      ? '<path d="M24 46 l5 -13 l5 13 l13 5 l-13 5 l-5 13 l-5 -13 l-13 -5Z" fill="#FBBF24"/><path d="M168 30 l4 -9 l4 9 l9 4 l-9 4 l-4 9 l-4 -9 l-9 -4Z" fill="#FBBF24"/><circle cx="176" cy="78" r="4" fill="#FDE68A"/><circle cx="30" cy="92" r="3" fill="#FDE68A"/>'
+      : '';
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200" viewBox="0 0 200 200"><defs><radialGradient id="bd" cx="38%" cy="32%" r="75%"><stop offset="0" stop-color="#99F6E4"/><stop offset=".45" stop-color="#2DD4BF"/><stop offset="1" stop-color="#0F766E"/></radialGradient><linearGradient id="lf" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#D9F99D"/><stop offset="1" stop-color="#65A30D"/></linearGradient></defs><ellipse cx="100" cy="188" rx="52" ry="7" fill="#000" opacity=".16"/>${leaves}${arms}<ellipse cx="100" cy="132" rx="58" ry="52" fill="url(#bd)"/><ellipse cx="78" cy="104" rx="18" ry="10" fill="#fff" opacity=".35" transform="rotate(-25 78 104)"/><ellipse cx="82" cy="182" rx="12" ry="6" fill="#0F766E"/><ellipse cx="118" cy="182" rx="12" ry="6" fill="#0F766E"/>${eyes}<ellipse cx="66" cy="142" rx="9" ry="5.5" fill="#F9A8D4" opacity=".6"/><ellipse cx="134" cy="142" rx="9" ry="5.5" fill="#F9A8D4" opacity=".6"/>${mouth}${extra}</svg>`;
 }
 
 function loadImage(src: string): Promise<HTMLImageElement> {
