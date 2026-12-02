@@ -40,7 +40,7 @@
   --accent-2: #f9a8d4;
   --hero: linear-gradient(135deg, #881337, #4c1d95);
   --nav: #120f14;
-  --danger: #fda4af;
+  --danger: #fb7185;
   --warn-bg: #2a2117;
   --warn-line: #5b4321;
   --warn: #fbbf24;
@@ -82,7 +82,7 @@ html, body {
 button, input, textarea, select { font-family: inherit; color: inherit; }
 button { cursor: pointer; }
 :focus-visible { outline: 2.5px solid var(--accent); outline-offset: 2px; }
-.app-root { min-height: 100dvh; background: var(--bg); transition: background .35s ease; }
+.app-root { min-height: 100dvh; background: var(--bg); color: var(--text); transition: background .35s ease; }
 .frame { max-width: 480px; margin: 0 auto; min-height: 100dvh; position: relative; }
 
 .screen {
