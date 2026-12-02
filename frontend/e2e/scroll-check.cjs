@@ -18,24 +18,34 @@ const BASE = process.env.BASE || 'http://localhost:8766/Tasky/';
   });
   let fails = 0;
   const cdp = await ctx.newCDPSession(page);
+  // Real touch events (Input.synthesizeScrollGesture does not scroll in headless Chromium).
+  const swipe = async (x0, y0, x1, y1) => {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: x0, y: y0 }] });
+    for (let i = 1; i <= 12; i++) {
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x0 + ((x1 - x0) * i) / 12, y: y0 + ((y1 - y0) * i) / 12 }] });
+      await page.waitForTimeout(16);
+    }
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await page.waitForTimeout(600);
+  };
   for (const route of ['#/today', '#/period', '#/profile']) {
     await page.goto(BASE + route, { waitUntil: 'networkidle' });
-    await page.waitForTimeout(600);
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.waitForTimeout(700);
+    const dims = await page.evaluate(() => ({ url: location.hash, sh: document.documentElement.scrollHeight, ih: innerHeight }));
     await page.evaluate(() => window.scrollTo(0, 0));
     await page.mouse.move(195, 500);
     await page.mouse.wheel(0, 600);
     await page.waitForTimeout(400);
     const wheelY = await page.evaluate(() => window.scrollY);
     await page.evaluate(() => window.scrollTo(0, 0));
-    await cdp.send('Input.synthesizeScrollGesture', { x: 195, y: 600, yDistance: -500, gestureSourceType: 'touch', speed: 1200 });
-    await page.waitForTimeout(500);
+    await swipe(30, 560, 30, 160);
     const touchY = await page.evaluate(() => window.scrollY);
-    await cdp.send('Input.synthesizeScrollGesture', { x: 195, y: 500, xDistance: -250, gestureSourceType: 'touch', speed: 1200 });
-    await page.waitForTimeout(300);
+    await swipe(330, 300, 60, 300);
     const x = await page.evaluate(() => window.scrollX);
     const ok = wheelY > 100 && touchY > 100 && x === 0;
     if (!ok) fails++;
-    console.log((ok ? 'PASS ' : 'FAIL ') + route + ' wheel=' + wheelY + ' touch=' + touchY + ' horizontal=' + x);
+    console.log((ok ? 'PASS ' : 'FAIL ') + route + ' wheel=' + wheelY + ' touch=' + touchY + ' horizontal=' + x + ' page=' + JSON.stringify(dims));
   }
   await browser.close();
   process.exit(fails ? 1 : 0);
