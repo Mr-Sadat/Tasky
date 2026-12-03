@@ -67,7 +67,7 @@ const reduced = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-
               </button>
               <h1 class="lt-h">{{ s.letter.envelopeTitle }}</h1>
               <p class="lt-sub">{{ s.letter.envelopeSub }}</p>
-              <button type="button" class="lt-outline" (click)="open()">لمس کن تا باز شود</button>
+              <button type="button" class="lt-outline" (click)="open()">بزن تا باز شه</button>
             </div>
           }
           @case ('letter') {
@@ -86,7 +86,7 @@ const reduced = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-
               @if (shown() > s.letter.paras.length) {
                 <button type="button" class="lt-gold" (click)="$event.stopPropagation(); stage.set('closing')">ادامه</button>
               } @else {
-                <p class="lt-hint">برای دیدن همه‌ی نامه، لمس کن.</p>
+                <p class="lt-hint">برای دیدن کل نامه، یه بار بزن.</p>
               }
             </div>
           }
