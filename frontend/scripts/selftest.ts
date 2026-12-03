@@ -102,10 +102,14 @@ t('no data', () => {
 
 t('ics', () => {
   const ics = buildIcs([{ uid: 'a1', title: 'کلاس زبان, انگلیسی', date: '2026-12-01', time: '16:30', duration: 60, alarms: [10, 0] }], new Date(Date.UTC(2026, 11, 1, 10)));
-  assert.ok(ics.includes('DTSTART:20261201T163000'));
-  assert.ok(ics.includes('DTEND:20261201T173000'));
+  // never floating: one-off events carry the exact UTC instant of the phone's local time
+  const start = new Date(2026, 11, 1, 16, 30);
+  const z = (d: Date) => d.toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z';
+  assert.ok(ics.includes('DTSTART:' + z(start)), ics);
+  assert.ok(ics.includes('DTEND:' + z(new Date(start.getTime() + 3600000))));
+  assert.ok(!/DTSTART:\d{8}T\d{6}\r/.test(ics), 'no floating DTSTART');
   assert.ok(ics.includes('TRIGGER:-PT10M'));
-  assert.ok(ics.includes('TRIGGER:PT0M'));
+  assert.ok(ics.includes('TRIGGER:-PT0M'));
   assert.ok(ics.includes('\\,'));
   const long = fold('SUMMARY:' + 'سلام '.repeat(40));
   for (const line of long.split('\r\n')) assert.ok(new TextEncoder().encode(line).length <= 75);
@@ -161,8 +165,10 @@ t('quick add parser', () => {
   assert.deepEqual(parseQuick('خرید نان پس‌فردا ساعت 4:30 عصر'), { title: 'خرید نان', dayOffset: 2, time: '16:30' });
   assert.deepEqual(parseQuick('ورزش برای ۳۰ دقیقه'), { title: 'ورزش', duration: 30 });
   assert.deepEqual(parseQuick('کلاس زبان'), { title: 'کلاس زبان' });
-  const ics = buildIcs([{ uid: 'r', title: 'x', date: '2026-12-01', time: '10:00', alarms: [], rrule: 'FREQ=WEEKLY' }]);
+  const ics = buildIcs([{ uid: 'r', title: 'x', date: '2026-12-01', time: '10:00', alarms: [], rrule: 'FREQ=WEEKLY' }], new Date(), 'Asia/Tehran');
   assert.ok(ics.includes('RRULE:FREQ=WEEKLY'));
+  assert.ok(ics.includes('DTSTART;TZID=Asia/Tehran:20261201T100000'), 'repeating keeps wall-clock time in the phone zone');
+  assert.ok(ics.includes('BEGIN:VTIMEZONE') && ics.includes('TZID:Asia/Tehran'));
 });
 
 t('version helpers + release.json', () => {

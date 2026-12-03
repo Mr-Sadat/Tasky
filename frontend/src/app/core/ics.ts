@@ -22,9 +22,30 @@ function stamp(d: Date): string {
   );
 }
 
-/** Floating local time: the device interprets it in its own time zone. */
+/** Wall-clock time in the phone's zone (used with TZID for repeating events). */
 function local(d: Date): string {
   return d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + 'T' + pad(d.getHours()) + pad(d.getMinutes()) + '00';
+}
+
+/** The phone's IANA time zone, e.g. "Asia/Tehran". */
+export function deviceZone(): string {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+  } catch {
+    return 'UTC';
+  }
+}
+
+function offsetText(mins: number): string {
+  const sign = mins >= 0 ? '+' : '-';
+  const a = Math.abs(mins);
+  return sign + pad(Math.floor(a / 60)) + pad(a % 60);
+}
+
+/** Minimal VTIMEZONE (current offset) so the TZID is valid; calendars that know the zone use their own rules. */
+function vtimezone(tz: string, at: Date): string[] {
+  const off = offsetText(-at.getTimezoneOffset());
+  return ['BEGIN:VTIMEZONE', 'TZID:' + tz, 'BEGIN:STANDARD', 'DTSTART:19700101T000000', 'TZOFFSETFROM:' + off, 'TZOFFSETTO:' + off, 'END:STANDARD', 'END:VTIMEZONE'];
 }
 
 function dateOnly(k: DateKey): string {
@@ -56,7 +77,12 @@ export function fold(line: string): string {
   return out.join('\r\n ');
 }
 
-export function buildIcs(events: IcsEvent[], now = new Date()): string {
+/**
+ * Times are never "floating": Google Calendar (and some others) read a floating time as GMT,
+ * which shifted events by the phone's offset (e.g. 3:30 in Tehran). One-off events are written
+ * in UTC (exact instant); repeating events use the phone's TZID so they keep their wall-clock time.
+ */
+export function buildIcs(events: IcsEvent[], now = new Date(), tz = deviceZone()): string {
   const lines: string[] = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
@@ -64,6 +90,8 @@ export function buildIcs(events: IcsEvent[], now = new Date()): string {
     'CALSCALE:GREGORIAN',
     'METHOD:PUBLISH',
   ];
+  const repeating = events.find((e) => e.time && e.rrule);
+  if (repeating) lines.push(...vtimezone(tz, dateAt(repeating.date, repeating.time!)));
   for (const e of events) {
     lines.push('BEGIN:VEVENT');
     lines.push('UID:' + e.uid + '@tasky.app');
@@ -71,8 +99,13 @@ export function buildIcs(events: IcsEvent[], now = new Date()): string {
     if (e.time) {
       const start = dateAt(e.date, e.time);
       const end = new Date(start.getTime() + (e.duration || 30) * 60000);
-      lines.push('DTSTART:' + local(start));
-      lines.push('DTEND:' + local(end));
+      if (e.rrule) {
+        lines.push('DTSTART;TZID=' + tz + ':' + local(start));
+        lines.push('DTEND;TZID=' + tz + ':' + local(end));
+      } else {
+        lines.push('DTSTART:' + stamp(start));
+        lines.push('DTEND:' + stamp(end));
+      }
     } else {
       lines.push('DTSTART;VALUE=DATE:' + dateOnly(e.date));
       lines.push('DTEND;VALUE=DATE:' + dateOnly(addDays(e.date, 1)));
@@ -85,7 +118,7 @@ export function buildIcs(events: IcsEvent[], now = new Date()): string {
       lines.push('ACTION:DISPLAY');
       lines.push('DESCRIPTION:' + escapeText(e.title));
       if (e.time) {
-        lines.push('TRIGGER:' + (a <= 0 ? 'PT0M' : '-PT' + a + 'M'));
+        lines.push('TRIGGER:' + (a <= 0 ? '-PT0M' : '-PT' + a + 'M'));
       } else {
         // All-day: alarm `a` days before at the given hour.
         const [h, m] = (e.allDayAlarmHour || '09:00').split(':').map(Number);
