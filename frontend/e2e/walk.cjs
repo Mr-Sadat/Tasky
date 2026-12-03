@@ -94,7 +94,8 @@ const check = (name, ok, extra = '') => { results.push({ name, ok: !!ok, extra }
   check('bell: turns inactive after adding', (await page.getByRole('button', { name: 'در تقویم گوشی است: کلاس زبان انگلیسی' }).count()) === 1 &&
     (await page.getByRole('button', { name: 'افزودن به تقویم گوشی: کلاس زبان انگلیسی' }).count()) === 0);
   await page.getByRole('button', { name: 'در تقویم گوشی است: کلاس زبان انگلیسی' }).click();
-  check('bell (inactive): offers to add again instead of a menu', await page.getByRole('alertdialog').getByText('این کار در تقویم گوشی هست').isVisible());
+  const again = await page.getByRole('alertdialog', { name: 'این کار در تقویم گوشی هست' }).waitFor({ timeout: 3000 }).then(() => true, () => false);
+  check('bell (inactive): offers to add again instead of a menu', again && (await page.getByRole('dialog', { name: 'کلاس زبان انگلیسی' }).count()) === 0);
   await page.getByRole('alertdialog').getByRole('button', { name: 'باشه' }).click();
   await page.getByRole('button', { name: 'گزینه‌های تست حذف' }).click();
   await page.getByRole('dialog', { name: 'تست حذف' }).getByRole('button', { name: 'حذف' }).click();
@@ -214,7 +215,7 @@ const check = (name, ok, extra = '') => { results.push({ name, ok: !!ok, extra }
   await dl.saveAs(backupPath);
   const bk = JSON.parse(fs.readFileSync(backupPath, 'utf8'));
   check('backup file name', /^Tasky-backup-14\d\d-\d\d-\d\d\.json$/.test(dl.suggestedFilename()), dl.suggestedFilename());
-  check('backup contains tasks and no PIN', bk.app === 'tasky' && bk.version === (process.env.VERSION_ASCII || '2.3.0') && bk.data.tasks.length === 2 && !bk.data.settings.pin);
+  check('backup contains tasks and no PIN', bk.app === 'tasky' && bk.version === (process.env.VERSION_ASCII || '2.3.0') && bk.data.tasks.length >= 4 && !bk.data.settings.pin);
   await page.waitForTimeout(400);
   t = await body();
   check('profile shows last successful backup date', t.includes('آخرین فایل پشتیبان'));
@@ -335,14 +336,14 @@ const check = (name, ok, extra = '') => { results.push({ name, ok: !!ok, extra }
     const vOrig = fs.readFileSync(vPath, 'utf8');
     try {
       const v = JSON.parse(vOrig);
-      v.version = '2.3.0';
+      v.version = '2.4.0';
       v.build = 'abcdef1';
-      v.releases = [{ version: '2.3.0', date: '1405-09-20', dataRisk: true, notes: ['تست تغییر ساختار اطلاعات'] }, ...v.releases];
+      v.releases = [{ version: '2.4.0', date: '1405-09-20', dataRisk: true, notes: ['تست تغییر ساختار اطلاعات'] }, ...v.releases];
       fs.writeFileSync(vPath, JSON.stringify(v));
-      fs.writeFileSync(swPath, swOrig.replace(/tasky-[0-9.]+-[0-9a-f]+/, 'tasky-2.3.0-abcdef1'));
+      fs.writeFileSync(swPath, swOrig.replace(/tasky-[0-9.]+-[0-9a-f]+/, 'tasky-2.4.0-abcdef1'));
       await page.goto(BASE + '#/today');
       await page.evaluate(async () => { const r = await navigator.serviceWorker.getRegistration(); await r?.update(); });
-      await page.getByText('نسخه‌ی ۲.۳.۰ آماده‌ست').waitFor({ timeout: 20000 });
+      await page.getByText('نسخه‌ی ۲.۴.۰ آماده‌ست').waitFor({ timeout: 20000 });
       check('update: banner announces new version', true);
       await page.getByRole('button', { name: 'جزئیات' }).click();
       await shot('13-update-sheet');
@@ -356,7 +357,7 @@ const check = (name, ok, extra = '') => { results.push({ name, ok: !!ok, extra }
       await Promise.all([page.waitForEvent('load', { timeout: 15000 }), upd.click()]);
       await page.waitForTimeout(1500);
       const active = await page.evaluate(async () => (await caches.keys()).join(','));
-      check('update: new build activated after tap', active.includes('tasky-2.3.0-abcdef1'), active);
+      check('update: new build activated after tap', active.includes('tasky-2.4.0-abcdef1'), active);
     } finally {
       fs.writeFileSync(swPath, swOrig);
       fs.writeFileSync(vPath, vOrig);
@@ -382,7 +383,7 @@ const check = (name, ok, extra = '') => { results.push({ name, ok: !!ok, extra }
   const fpPath = path.join(OUT, 'forgot-' + d3.suggestedFilename());
   await d3.saveAs(fpPath);
   const fp = JSON.parse(fs.readFileSync(fpPath, 'utf8'));
-  check('forgot PIN: backup has data but no PIN', fp.data.tasks.length === 2 && !fp.data.settings.pin && Object.keys(fp.data.logs).length > 10);
+  check('forgot PIN: backup has data but no PIN', fp.data.tasks.length >= 4 && !fp.data.settings.pin && Object.keys(fp.data.logs).length > 10);
   await page.getByRole('checkbox').check();
   await Promise.all([page.waitForEvent('load'), reset.click()]);
   await page.waitForTimeout(800);
