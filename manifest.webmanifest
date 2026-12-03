@@ -1,0 +1,20 @@
+{
+  "id": "./",
+  "name": "تسکی",
+  "short_name": "تسکی",
+  "description": "برنامه‌ریز روزانه و همراه چرخه قاعدگی، فارسی، آفلاین و خصوصی",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#14181D",
+  "theme_color": "#14181D",
+  "dir": "rtl",
+  "lang": "fa-IR",
+  "categories": ["productivity", "health", "lifestyle"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
