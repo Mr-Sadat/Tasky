@@ -71,6 +71,7 @@ export class LetterMusic {
     this.cancelFade();
     this.wanted = true;
     const a = this.el();
+    if (this.trackUrl && !a.paused && a.src === this.trackUrl) return; // already playing
     if (this.trackUrl) {
       this.playTrack();
     } else {
@@ -92,6 +93,11 @@ export class LetterMusic {
     const a = this.audio;
     if (!a || a.paused) return;
     this.cancelFade();
+    if (fadeMs <= 0) {
+      a.pause();
+      a.currentTime = 0;
+      return;
+    }
     const steps = 25;
     let i = 0;
     const from = a.volume;

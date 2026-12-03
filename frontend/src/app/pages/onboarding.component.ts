@@ -75,20 +75,20 @@ import { APP_VERSION } from '../core/version';
           </div>
           <div>
             <label class="label" for="nm">نام</label>
-            <input id="nm" class="field" [(ngModel)]="name" autocomplete="given-name" maxlength="30" placeholder="نامت را بنویس" />
+            <input id="nm" class="field" [(ngModel)]="name" (ngModelChange)="precheck()" autocomplete="given-name" maxlength="30" placeholder="نامت را بنویس" />
           </div>
           <div>
             <span class="label">تاریخ تولد</span>
-            <tk-birth [(value)]="birth" id="ob-birth" />
+            <tk-birth [(value)]="birth" (valueChange)="precheck()" id="ob-birth" />
           </div>
           <div>
             <span class="label">جنسیت</span>
             <div class="grid-2" role="radiogroup" aria-label="جنسیت">
               <button type="button" role="radio" class="chip" style="height: 64px; font-size: 15px"
-                      [class.on]="gender() === 'female'" [attr.aria-checked]="gender() === 'female'" (click)="gender.set('female')">
+                      [class.on]="gender() === 'female'" [attr.aria-checked]="gender() === 'female'" (click)="gender.set('female'); precheck()">
                 <span style="font-size: 20px; color: #FB7185">♀</span>زن</button>
               <button type="button" role="radio" class="chip" style="height: 64px; font-size: 15px"
-                      [class.on]="gender() === 'male'" [attr.aria-checked]="gender() === 'male'" (click)="gender.set('male')">
+                      [class.on]="gender() === 'male'" [attr.aria-checked]="gender() === 'male'" (click)="gender.set('male'); precheck()">
                 <span style="font-size: 20px; color: #60A5FA">♂</span>مرد</button>
             </div>
             @if (gender() === 'female') {
@@ -249,8 +249,17 @@ export class OnboardingComponent {
     return Math.max(a, Math.min(b, v));
   }
 
+  private precheckTimer: ReturnType<typeof setTimeout> | null = null;
+
+  precheck(): void {
+    if (this.precheckTimer) clearTimeout(this.precheckTimer);
+    this.precheckTimer = setTimeout(() => this.letters.precheck(this.name.trim(), this.birth(), this.gender()), 250);
+  }
+
   async next(): Promise<void> {
     if (this.stepName() === 'about') {
+      // Inside the tap: start the letter's music now if these details open it (no sound for anyone else).
+      if (this.letters.isMatch(this.name.trim(), this.birth(), this.gender())) this.music.start();
       const partner = this.partner.trim();
       this.store.setProfile({
         name: this.name.trim(),
@@ -273,8 +282,6 @@ export class OnboardingComponent {
         this.store.setCycles([{ start: this.lastStart() }]);
       }
     }
-    // The letter's music plays through the cycle screen and fades out after it.
-    if (this.stepName() === 'cycle') this.music.stop(3000);
     this.step.update((s) => Math.min(s + 1, this.steps().length - 1));
   }
 
@@ -291,7 +298,7 @@ export class OnboardingComponent {
   private backups = inject(AutoBackupService);
 
   async finish(): Promise<void> {
-    this.music.stop(800);
+    this.music.stop(0); // «بزن بریم» ends the letter's music at once
     this.store.patchSettings({ mode: 'tasky' });
     await this.store.finishOnboarding();
     await this.backups.run();
