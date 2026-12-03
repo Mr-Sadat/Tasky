@@ -1,18 +1,22 @@
 import { ChangeDetectionStrategy, Component, Injectable, OnDestroy, computed, inject, signal } from '@angular/core';
 import { LetterContent } from '../core/letter';
+import { LetterMusic } from '../core/letter-music';
 
 /** Shows the personal letter full-screen; resolves when it is closed. */
 @Injectable({ providedIn: 'root' })
 export class LetterService {
-  readonly showing = signal<{ letter: LetterContent; name: string; reread: boolean } | null>(null);
+  private music = inject(LetterMusic);
+  readonly showing = signal<{ letter: LetterContent; name: string; reread: boolean; keepMusic: boolean } | null>(null);
   private done: (() => void) | null = null;
 
-  show(letter: LetterContent, name: string, reread = false): Promise<void> {
-    this.showing.set({ letter, name, reread });
+  show(letter: LetterContent, name: string, reread = false, keepMusic = false): Promise<void> {
+    this.showing.set({ letter, name, reread, keepMusic });
     return new Promise((res) => (this.done = res));
   }
 
   close(): void {
+    // During setup the music keeps playing into the next screens (onboarding stops it after the cycle screen).
+    if (!this.showing()?.keepMusic) this.music.stop(1500);
     this.showing.set(null);
     this.done?.();
     this.done = null;
@@ -27,6 +31,15 @@ const reduced = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-
   template: `
     @if (svc.showing(); as s) {
       <div class="lt-root" role="dialog" aria-modal="true" [attr.aria-label]="s.letter.label">
+        @if (music.playing()) {
+          <button type="button" class="lt-mute" (click)="music.toggleMute()" [attr.aria-label]="music.muted() ? 'پخش آهنگ' : 'بی‌صدا کردن آهنگ'">
+            @if (music.muted()) {
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="m22 9-6 6M16 9l6 6"/></svg>
+            } @else {
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>
+            }
+          </button>
+        }
         <div class="lt-sky" aria-hidden="true">
           @for (p of petals; track $index) {
             <span class="lt-petal" [style.right.%]="p.x" [style.animation-delay.s]="p.d" [style.animation-duration.s]="p.t" [style.background]="p.c"></span>
@@ -108,6 +121,7 @@ const reduced = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-
   `,
   styles: `
     .lt-root { position: fixed; inset: 0; z-index: 90; background: #26112b; color: #f6e9ee; font-family: Vazirmatn, sans-serif; display: flex; flex-direction: column; animation: lt-fade .9s ease both; }
+    .lt-mute { position: absolute; z-index: 2; top: calc(env(safe-area-inset-top) + 14px); left: 16px; width: 44px; height: 44px; border-radius: 50%; border: 1px solid rgba(243,217,166,.5); background: rgba(38,17,43,.6); color: #f3d9a6; display: flex; align-items: center; justify-content: center; }
     .lt-sky { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
     .lt-star { position: absolute; width: 3px; height: 3px; border-radius: 50%; background: #f3d9a6; opacity: .8; animation: lt-twinkle 3s ease-in-out infinite alternate; }
     .lt-petal { position: absolute; top: -20px; width: 12px; height: 9px; border-radius: 60% 0 60% 0; opacity: .7; animation: lt-fall linear infinite; }
@@ -149,6 +163,7 @@ const reduced = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-
 })
 export class LetterComponent implements OnDestroy {
   readonly svc = inject(LetterService);
+  readonly music = inject(LetterMusic);
   readonly stage = signal<'envelope' | 'letter' | 'closing'>('envelope');
   readonly opening = signal(false);
   readonly shown = signal(0);
@@ -165,6 +180,7 @@ export class LetterComponent implements OnDestroy {
   open(): void {
     if (this.opening()) return;
     this.opening.set(true);
+    this.music.start();
     try {
       navigator.vibrate?.(25);
     } catch {

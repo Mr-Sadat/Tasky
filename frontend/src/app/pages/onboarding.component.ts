@@ -7,6 +7,7 @@ import { AutoBackupService } from '../core/system';
 import { Gender, JalaliDate } from '../core/models';
 import { BirthComponent } from '../shared/birth.component';
 import { PersonalLetter } from '../core/personal-letter';
+import { LetterMusic } from '../core/letter-music';
 import { addDays, fa, todayKey, faDigits } from '../core/jalali';
 import { IconComponent, Ui } from '../shared/ui';
 import { JDateComponent } from '../shared/jdate.component';
@@ -195,6 +196,7 @@ export class OnboardingComponent {
   private router = inject(Router);
   private ui = inject(Ui);
   private letters = inject(PersonalLetter);
+  private music = inject(LetterMusic);
   readonly fa = fa;
   readonly faV = faDigits;
   readonly version = APP_VERSION;
@@ -260,7 +262,7 @@ export class OnboardingComponent {
       });
       this.checking.set(true);
       try {
-        await this.letters.maybeShow();
+        await this.letters.maybeShow(true);
       } finally {
         this.checking.set(false);
       }
@@ -271,6 +273,8 @@ export class OnboardingComponent {
         this.store.setCycles([{ start: this.lastStart() }]);
       }
     }
+    // The letter's music plays through the cycle screen and fades out after it.
+    if (this.stepName() === 'cycle') this.music.stop(3000);
     this.step.update((s) => Math.min(s + 1, this.steps().length - 1));
   }
 
@@ -287,6 +291,7 @@ export class OnboardingComponent {
   private backups = inject(AutoBackupService);
 
   async finish(): Promise<void> {
+    this.music.stop(800);
     this.store.patchSettings({ mode: 'tasky' });
     await this.store.finishOnboarding();
     await this.backups.run();

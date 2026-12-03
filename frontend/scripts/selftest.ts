@@ -11,7 +11,7 @@ import { Task, Series } from '../src/app/core/models';
 import { APP_VERSION, RELEASES, compareVersions, pendingReleases } from '../src/app/core/version';
 import { buildPdf } from '../src/app/core/pdf';
 import { readFileSync } from 'node:fs';
-import { normalizeName, letterSeed, tryUnlock, deriveKeyHex, sealLetter, openLetter, LetterContent } from '../src/app/core/letter';
+import { normalizeName, letterSeed, tryUnlock, deriveKeyHex, sealLetter, openLetter, sealBinary, openBinary, LetterContent } from '../src/app/core/letter';
 import { PARTNER_LINES, partnerLinesFor, partnerChance, renderPartnerLine } from '../src/app/core/partner';
 import { storyStats, storyTier, storyLine, weekKeys, STORY_LINES } from '../src/app/core/story';
 import { yourWord, ageOf } from '../src/app/core/logic';
@@ -324,8 +324,15 @@ t('story stats and tiers', () => {
   const shipped = readFileSync(new URL('../src/app/core/letter.data.ts', import.meta.url), 'utf8');
   assert.ok(/"ct": "[A-Za-z0-9+/=]{200,}"/.test(shipped), 'shipped letter is ciphertext');
   assert.ok(!/[\u0600-\u06FF]/.test(shipped), 'no Persian plaintext in letter.data.ts');
+  const bin = await sealBinary(new Uint8Array([1, 2, 3, 250]), key);
+  assert.deepEqual(new Uint8Array((await openBinary(key, bin.slice().buffer))!), new Uint8Array([1, 2, 3, 250]));
+  assert.equal(await openBinary('00'.repeat(32), bin.slice().buffer), null, 'wrong key cannot play the music');
+  const music = readFileSync(new URL('../public/data/letter-music.bin', import.meta.url));
+  assert.ok(music.length > 100000, 'music shipped');
+  assert.ok(!(music[0] === 0x49 && music[1] === 0x44 && music[2] === 0x33) && !(music[0] === 0xff && (music[1] & 0xe0) === 0xe0), 'music is sealed, not a playable mp3');
+  assert.ok(readFileSync(new URL('./postbuild.py', import.meta.url), 'utf8').includes("'data/letter-music.bin'"), 'music is not precached for everyone');
   n++;
-  console.log('ok personal letter crypto');
+  console.log('ok personal letter crypto + sealed music');
   console.log(`\n${n} test groups passed`);
 })().catch((e) => {
   console.error(e);

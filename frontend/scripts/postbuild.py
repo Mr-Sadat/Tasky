@@ -73,7 +73,7 @@ def main() -> int:
     for dirpath, _, names in os.walk(DIST):
         for n in names:
             rel = os.path.relpath(os.path.join(dirpath, n), DIST).replace(os.sep, '/')
-            if rel in ('sw.js', 'precache.json', 'version.json', '404.html', '.nojekyll') or rel.startswith('.git'):
+            if rel in ('sw.js', 'precache.json', 'version.json', '404.html', '.nojekyll', 'data/letter-music.bin') or rel.startswith('.git'):
                 continue
             files.append(rel)
     files.sort()

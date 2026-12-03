@@ -33,7 +33,7 @@ const check = (name, ok, extra = '') => { results.push({ name, ok: !!ok, extra }
 
   // ---------- Welcome & onboarding ----------
   await page.goto(BASE, { waitUntil: 'networkidle' });
-  const VER = process.env.VER || '۲.۲.۱';
+  const VER = process.env.VER || '۲.۲.۲';
   check('welcome shows version ' + VER, await page.getByText('نسخه‌ی ' + VER).isVisible());
   await shot('01-welcome');
   check('welcome: new general welcome text', await page.getByText('به تسکی خوش آمدی').isVisible() && await page.getByText('همراهی کوچک و آرام').isVisible());
@@ -125,7 +125,7 @@ const check = (name, ok, extra = '') => { results.push({ name, ok: !!ok, extra }
   await dl.saveAs(backupPath);
   const bk = JSON.parse(fs.readFileSync(backupPath, 'utf8'));
   check('backup file name', /^Tasky-backup-14\d\d-\d\d-\d\d\.json$/.test(dl.suggestedFilename()), dl.suggestedFilename());
-  check('backup contains tasks and no PIN', bk.app === 'tasky' && bk.version === (process.env.VERSION_ASCII || '2.2.1') && bk.data.tasks.length === 2 && !bk.data.settings.pin);
+  check('backup contains tasks and no PIN', bk.app === 'tasky' && bk.version === (process.env.VERSION_ASCII || '2.2.2') && bk.data.tasks.length === 2 && !bk.data.settings.pin);
   await page.waitForTimeout(400);
   t = await body();
   check('profile shows last successful backup date', t.includes('آخرین فایل پشتیبان'));
