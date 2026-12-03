@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { Store } from '../core/store.service';
 import { OccasionsService } from '../core/services';
-import { CATEGORIES, Task } from '../core/models';
+import { Task } from '../core/models';
 import { Confirm } from '../shared/confirm';
 import { DateKey, MONTHS, WEEKDAYS_SHORT, fa, formatDuration, formatLong, gregorianSpan, jalaliOfKey, todayKey } from '../core/jalali';
 import { IconComponent, ModeSwitchComponent, Ui, monthCells } from '../shared/ui';
@@ -120,7 +120,7 @@ export class CalendarComponent {
       items.push({
         title: t.title,
         sub: fa(t.time) + ' · ' + formatDuration(t.duration) + (t.done ? ' · انجام شد' : ''),
-        color: CATEGORIES.find((c) => c.id === t.category)?.color ?? '#94A3B8',
+        color: this.store.catOf(t.category).color,
         done: t.done,
         task: t,
       });

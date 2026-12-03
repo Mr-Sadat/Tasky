@@ -15,6 +15,8 @@ import { normalizeName, letterSeed, tryUnlock, deriveKeyHex, sealLetter, openLet
 import { PARTNER_LINES, partnerLinesFor, partnerChance, renderPartnerLine } from '../src/app/core/partner';
 import { storyStats, storyTier, storyLine, weekKeys, STORY_LINES } from '../src/app/core/story';
 import { yourWord, ageOf } from '../src/app/core/logic';
+import { buildTaskShare, parseTaskShare, TaskShareError } from '../src/app/core/task-share';
+import { CATEGORIES } from '../src/app/core/models';
 
 let n = 0;
 const t = (name: string, fn: () => void) => { fn(); n++; console.log('ok', name); };
@@ -306,6 +308,39 @@ t('story stats and tiers', () => {
   assert.ok(storyLine('behind', 'week', 0).startsWith('این هفته'));
   assert.ok(storyLine('ok', 'day', 1).startsWith('امروز'));
   for (const k of Object.keys(STORY_LINES) as (keyof typeof STORY_LINES)[]) assert.equal(STORY_LINES[k].length, 4);
+});
+
+t('share tasks: build + parse keep settings, map categories, validate', () => {
+  const custom = { id: 'c-1', title: 'ورزش', color: '#FB923C' };
+  const tasks = [
+    { id: 'a', title: 'دویدن', date: '2026-12-04', time: '07:00', duration: 10, category: 'c-1', done: false, alarmLead: 5, createdAt: '', note: 'پارک' },
+    { id: 'b', title: 'کلاس', date: '2026-12-05', time: '18:00', duration: 60, category: 'study', done: false, alarmLead: 10, createdAt: '', seriesId: 's1' },
+  ];
+  const series = [{ id: 's1', title: 'کلاس', time: '18:00', duration: 60, category: 'study', rule: 'weekly' as const, weekday: 0, startDate: '2026-12-05', alarmLead: 10, active: true }];
+  const f = buildTaskShare(tasks, series, [...CATEGORIES, custom], ' مینا ');
+  assert.equal(f.kind, 'tasks');
+  assert.equal(f.from, 'مینا');
+  assert.deepEqual(f.categories, [custom]);
+  assert.deepEqual(f.tasks[0], { title: 'دویدن', date: '2026-12-04', time: '07:00', duration: 10, category: 'c-1', alarmLead: 5, note: 'پارک' });
+  assert.deepEqual(f.tasks[1].repeat, { rule: 'weekly', weekday: 0 });
+  // receiver already has «ورزش» under another id → reused; unknown category → personal
+  const mine = [...CATEGORIES, { id: 'c-9', title: 'ورزش', color: '#000' }];
+  let created = 0;
+  const r = parseTaskShare(JSON.parse(JSON.stringify(f)), mine, (title, color) => (created++, { id: 'c-new', title, color }));
+  assert.equal(created, 0);
+  assert.equal(r.items[0].category, 'c-9');
+  assert.equal(r.items[0].note, 'پارک');
+  assert.deepEqual(r.items[1].repeat, { rule: 'weekly', weekday: 0 });
+  const r2 = parseTaskShare(JSON.parse(JSON.stringify(f)), CATEGORIES, (title, color) => (created++, { id: 'c-new', title, color }));
+  assert.equal(created, 1);
+  assert.equal(r2.items[0].category, 'c-new');
+  const bad = { ...f, tasks: [{ ...f.tasks[0], time: '25:00' }, { ...f.tasks[0], category: 'zzz', duration: -3, alarmLead: 'x' }] };
+  const r3 = parseTaskShare(bad, CATEGORIES, (title, color) => ({ id: 'c-new', title, color }));
+  assert.equal(r3.items.length, 1, 'invalid time dropped');
+  assert.equal(r3.items[0].duration, 30);
+  assert.equal(r3.items[0].alarmLead, 10);
+  assert.throws(() => parseTaskShare({ app: 'tasky', schema: 1, data: {} }, CATEGORIES, () => custom), TaskShareError);
+  assert.throws(() => parseTaskShare({ hello: 1 }, CATEGORIES, () => custom), TaskShareError);
 });
 
 (async () => {

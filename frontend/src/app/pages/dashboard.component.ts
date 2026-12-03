@@ -1,7 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Store } from '../core/store.service';
-import { CATEGORIES } from '../core/models';
 import { MONTHS, WEEKDAYS_SHORT, addDays, fa, formatShort, persianWeekday } from '../core/jalali';
 import { liveStreak } from '../core/logic';
 import { IconComponent, ModeSwitchComponent } from '../shared/ui';
@@ -147,7 +146,7 @@ export class DashboardComponent {
     const mins = new Map<string, number>();
     for (const t of this.inRange()) if (t.done) mins.set(t.category, (mins.get(t.category) ?? 0) + t.duration);
     const max = Math.max(1, ...mins.values());
-    return CATEGORIES.filter((c) => mins.has(c.id))
+    return this.store.categories().filter((c) => mins.has(c.id))
       .map((c) => {
         const m = mins.get(c.id)!;
         return { ...c, p: (m / max) * 100, m, label: m >= 60 ? fa(Math.round((m / 60) * 10) / 10) + ' ساعت' : fa(m) + ' د' };

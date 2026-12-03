@@ -33,7 +33,7 @@ const check = (name, ok, extra = '') => { results.push({ name, ok: !!ok, extra }
 
   // ---------- Welcome & onboarding ----------
   await page.goto(BASE, { waitUntil: 'networkidle' });
-  const VER = process.env.VER || '۲.۲.۶';
+  const VER = process.env.VER || '۲.۳.۰';
   check('welcome shows version ' + VER, await page.getByText('نسخه‌ی ' + VER).isVisible());
   await shot('01-welcome');
   check('welcome: new general welcome text', await page.getByText('به تسکی خوش آمدی').isVisible() && await page.getByText('همراهی کوچک و آرام').isVisible());
@@ -76,13 +76,28 @@ const check = (name, ok, extra = '') => { results.push({ name, ok: !!ok, extra }
   await page.getByRole('button', { name: 'انجام شد' }).first().click();
   await page.waitForTimeout(400);
   await shot('02-today');
-  check('today: edit/delete buttons on each task', (await page.getByRole('button', { name: /^ویرایش / }).count()) === 4);
-  await page.getByRole('button', { name: 'ویرایش کلاس زبان' }).click();
+  check('today: bell + ⋯ on each open task (no edit/delete icons on the card)',
+    (await page.getByRole('button', { name: /^افزودن به تقویم گوشی: / }).count()) === 3 &&
+    (await page.getByRole('button', { name: /^گزینه‌های / }).count()) === 4 &&
+    (await page.getByRole('button', { name: /^ویرایش / }).count()) === 0);
+  await page.getByRole('button', { name: 'گزینه‌های کلاس زبان' }).click();
+  await page.getByRole('dialog', { name: 'کلاس زبان' }).getByRole('button', { name: 'ویرایش' }).click();
   await page.fill('#tt', 'کلاس زبان انگلیسی');
   await page.getByRole('button', { name: 'ذخیره تغییرات' }).click();
   await page.waitForTimeout(300);
-  check('today: edit keeps time and changes title', await page.getByText('کلاس زبان انگلیسی').isVisible() && (await page.getByText('۲۰:۰۰').count()) > 0);
-  await page.getByRole('button', { name: 'حذف تست حذف' }).click();
+  check('today: edit (from ⋯ menu) keeps time and changes title', await page.getByText('کلاس زبان انگلیسی').isVisible() && (await page.getByText('۲۰:۰۰').count()) > 0);
+  // bell: active → adds to the phone calendar → inactive
+  const [ics] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'افزودن به تقویم گوشی: کلاس زبان انگلیسی' }).click()]);
+  const icsText = fs.readFileSync(await ics.path(), 'utf8');
+  await page.waitForTimeout(300);
+  check('bell: tap adds to calendar (.ics with UTC time + alarms)', /DTSTART:\d{8}T\d{6}Z/.test(icsText) && icsText.includes('TRIGGER:-PT10M'), ics.suggestedFilename());
+  check('bell: turns inactive after adding', (await page.getByRole('button', { name: 'در تقویم گوشی است: کلاس زبان انگلیسی' }).count()) === 1 &&
+    (await page.getByRole('button', { name: 'افزودن به تقویم گوشی: کلاس زبان انگلیسی' }).count()) === 0);
+  await page.getByRole('button', { name: 'در تقویم گوشی است: کلاس زبان انگلیسی' }).click();
+  check('bell (inactive): offers to add again instead of a menu', await page.getByRole('alertdialog').getByText('این کار در تقویم گوشی هست').isVisible());
+  await page.getByRole('alertdialog').getByRole('button', { name: 'باشه' }).click();
+  await page.getByRole('button', { name: 'گزینه‌های تست حذف' }).click();
+  await page.getByRole('dialog', { name: 'تست حذف' }).getByRole('button', { name: 'حذف' }).click();
   await shot('03-confirm-delete');
   await confirmYes('حذف');
   await page.waitForTimeout(300);
@@ -107,6 +122,63 @@ const check = (name, ok, extra = '') => { results.push({ name, ok: !!ok, extra }
   check('dashboard reflects deletion (1 of 2)', await page.getByText('از ۲').first().isVisible());
   await shot('05-dashboard');
 
+  // ---------- Custom category + 5/10 min durations ----------
+  await page.getByRole('button', { name: 'افزودن کار', exact: true }).click();
+  await page.fill('#tt', 'دویدن صبح');
+  check('add: 5 and 10 minute presets, old ones kept', (await page.getByRole('button', { name: '۵ د', exact: true }).count()) === 1 && (await page.getByRole('button', { name: '۱۰ د', exact: true }).count()) === 1 &&
+    (await page.getByRole('button', { name: '۲ ساعت', exact: true }).count()) === 1);
+  await page.getByRole('button', { name: '۱۰ د', exact: true }).click();
+  await page.getByRole('button', { name: 'دسته‌ی دلخواه' }).click();
+  await page.fill('#nc', 'ورزش');
+  await page.getByRole('button', { name: 'افزودن دسته' }).click();
+  await shot('05b-custom-category');
+  check('add: custom category created and selected', await page.locator('.chip.on', { hasText: 'ورزش' }).count() === 1);
+  await page.getByRole('button', { name: 'فردا', exact: true }).click();
+  const sw2 = page.getByRole('switch', { name: 'افزودن به تقویم گوشی' });
+  if ((await sw2.getAttribute('aria-checked')) === 'true') await sw2.click();
+  await page.getByRole('button', { name: 'ذخیره کار' }).click();
+  await page.waitForTimeout(300);
+
+  // ---------- Share tasks + import ----------
+  await nav('امروز').click();
+  await page.waitForTimeout(300);
+  await page.getByRole('link', { name: 'فرستادن و دریافت کارها' }).click();
+  await page.waitForTimeout(400);
+  await page.evaluate(() => {
+    window.__sharedFiles = [];
+    navigator.canShare = () => true;
+    navigator.share = async (d) => { for (const f of d.files) window.__sharedFiles.push({ name: f.name, text: await f.text() }); };
+  });
+  await page.getByRole('checkbox', { name: 'انتخاب دویدن صبح' }).check();
+  await page.getByRole('checkbox', { name: 'انتخاب کلاس زبان انگلیسی' }).check();
+  await shot('05c-share-tasks');
+  await page.getByRole('button', { name: /فرستادن ۲ کار/ }).click();
+  await page.waitForTimeout(400);
+  const sharedTasks = await page.evaluate(() => window.__sharedFiles);
+  const sf = sharedTasks[0] ? JSON.parse(sharedTasks[0].text) : null;
+  check('share tasks: JSON file with the selected tasks and their settings', !!sf && /^Tasky-tasks-14\d\d-\d\d-\d\d\.json$/.test(sharedTasks[0].name) &&
+    sf.kind === 'tasks' && sf.tasks.length === 2 && sf.from === 'مینا' && sf.categories.some((c) => c.title === 'ورزش') &&
+    sf.tasks.some((t) => t.title === 'دویدن صبح' && t.duration === 10), sharedTasks[0] && sharedTasks[0].name);
+  await page.evaluate(() => { delete navigator.canShare; delete navigator.share; });
+  // a file from someone else: new custom category + a weekly repeat
+  const other = { ...sf, from: 'رضا', categories: [{ id: 'c-x1', title: 'پروژه', color: '#FB923C' }],
+    tasks: [{ ...sf.tasks[0], title: 'جلسه‌ی پروژه', category: 'c-x1', duration: 45, alarmLead: 5, repeat: { rule: 'weekly', weekday: 2 } }, sf.tasks[1]] };
+  const otherPath = path.join(OUT, 'incoming-tasks.json');
+  fs.writeFileSync(otherPath, JSON.stringify(other));
+  await page.setInputFiles('#imp', otherPath);
+  await page.getByRole('dialog', { name: 'کارهای دریافتی' }).waitFor({ timeout: 5000 });
+  await shot('05d-import-preview');
+  check('import: preview shows sender and tasks', (await page.getByRole('dialog', { name: 'کارهای دریافتی' }).innerText()).includes('از طرف رضا'));
+  await page.getByRole('button', { name: 'افزودن به کارهای من' }).click();
+  await page.waitForTimeout(500);
+  const imported = await page.evaluate(() => new Promise((res) => {
+    const r = indexedDB.open('tasky'); r.onsuccess = () => { const g = r.result.transaction('kv').objectStore('kv').get('tasks'); g.onsuccess = () => res(g.result); };
+  }));
+  const pj = imported.filter((x) => x.title === 'جلسه‌ی پروژه');
+  check('import: tasks recreated with all settings (category, duration, alarm, repeat), duplicates skipped',
+    pj.length >= 1 && pj[0].duration === 45 && pj[0].alarmLead === 5 && !!pj[0].seriesId && pj[0].from === 'رضا' &&
+    imported.filter((x) => x.title === 'کلاس زبان انگلیسی').length === 1, JSON.stringify(pj[0] || {}).slice(0, 160));
+
   // ---------- Profile: Tasky mode content ----------
   await nav('پروفایل').click();
   await page.waitForTimeout(500);
@@ -119,13 +191,30 @@ const check = (name, ok, extra = '') => { results.push({ name, ok: !!ok, extra }
   check('auto backup: first internal snapshot exists', t.includes('آخرین پشتیبان داخلی') && t.includes('نسخه‌های داخلی'));
   await shot('06-profile-tasky');
 
+  // Help & Guide
+  await page.getByRole('link', { name: /راهنما و درباره‌ی تسکی/ }).click();
+  await page.waitForTimeout(400);
+  const helpText = await page.locator('.screen').innerText();
+  check('help: all sections present', ['پشتیبان‌ها و گزارش‌ها', 'دانه، جوانه، درخت', 'نکته‌های مدیریت کارها', 'حریم خصوصی و امنیت اطلاعات', 'درباره‌ی تسکی', 'راهنمای عمومی'].every((h) => helpText.includes(h)));
+  await page.getByRole('link', { name: 'حریم خصوصی' }).click();
+  await page.waitForTimeout(600);
+  await shot('06a-help-privacy');
+  const priv = await page.locator('#h-privacy').innerText();
+  check('help: privacy section opens and states local-only storage', priv.includes('تسکی سرور و حساب کاربری ندارد') && priv.includes('رمزگذاری نمی‌کند'));
+  await page.getByRole('link', { name: 'درباره', exact: true }).click();
+  await page.waitForTimeout(500);
+  check('help: about mentions Ahmad, no gift/anniversary text', (await page.locator('#h-about').innerText()).includes('احمد') && !/هدیه|سارا/.test(helpText + (await page.locator('#h-about').innerText())));
+  await noHScroll('help');
+  await page.getByRole('button', { name: 'بازگشت' }).click();
+  await page.waitForTimeout(400);
+
   // Backup file content: no PIN, has data
   const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'ذخیره در پوشه‌ی Tasky' }).click()]);
   const backupPath = path.join(OUT, dl.suggestedFilename());
   await dl.saveAs(backupPath);
   const bk = JSON.parse(fs.readFileSync(backupPath, 'utf8'));
   check('backup file name', /^Tasky-backup-14\d\d-\d\d-\d\d\.json$/.test(dl.suggestedFilename()), dl.suggestedFilename());
-  check('backup contains tasks and no PIN', bk.app === 'tasky' && bk.version === (process.env.VERSION_ASCII || '2.2.6') && bk.data.tasks.length === 2 && !bk.data.settings.pin);
+  check('backup contains tasks and no PIN', bk.app === 'tasky' && bk.version === (process.env.VERSION_ASCII || '2.3.0') && bk.data.tasks.length === 2 && !bk.data.settings.pin);
   await page.waitForTimeout(400);
   t = await body();
   check('profile shows last successful backup date', t.includes('آخرین فایل پشتیبان'));

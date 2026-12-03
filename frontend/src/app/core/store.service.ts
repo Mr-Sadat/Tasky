@@ -3,9 +3,10 @@ import { dbAll, dbClear, dbSet, requestPersistence } from './db';
 import { APP_VERSION } from './version';
 import { DateKey, addDays, todayKey } from './jalali';
 import {
-  Cycle, DEFAULT_SETTINGS, DayLog, MonthSummary, PeriodSettings, PersonalOccasion, Profile, Progress,
-  Series, Settings, Task, uid,
+  CATEGORIES, Category, Cycle, DEFAULT_SETTINGS, DayLog, MonthSummary, PeriodSettings, PersonalOccasion, Profile, Progress,
+  Series, Settings, Task, UNKNOWN_CATEGORY, uid,
 } from './models';
+import type { ImportedTask } from './task-share';
 import { Bag, Snapshot, hashString, materializeSeries, purgeTasks, stableStringify, touchStreak } from './logic';
 import { applyRetention, sortCycles } from './cycle';
 
@@ -116,6 +117,59 @@ export class Store {
   }
 
   // ---------- tasks ----------
+
+  /** Built-in + custom categories. */
+  readonly categories = computed<Category[]>(() => [...CATEGORIES, ...(this.settings().customCats ?? [])]);
+
+  catOf(id: string): Category {
+    return this.categories().find((c) => c.id === id) ?? UNKNOWN_CATEGORY;
+  }
+
+  addCategory(title: string, color: string): Category {
+    const c: Category = { id: 'c-' + uid(), title: title.trim().slice(0, 20), color };
+    this.patchSettings({ customCats: [...(this.settings().customCats ?? []), c] });
+    return c;
+  }
+
+  deleteCategory(id: string): void {
+    this.patchSettings({ customCats: (this.settings().customCats ?? []).filter((c) => c.id !== id) });
+  }
+
+  /** Bell state: already sent to the phone calendar (task itself or its repeating series). */
+  inCalendar(t: Task): boolean {
+    return !!t.calAddedAt || (!!t.seriesId && !!this.series().find((s) => s.id === t.seriesId)?.calAddedAt);
+  }
+
+  markInCalendar(t: Task): void {
+    const at = new Date().toISOString();
+    if (t.seriesId) {
+      this.series.update((x) => x.map((s) => (s.id === t.seriesId ? { ...s, calAddedAt: at } : s)));
+      this.save('series');
+    } else this.updateTask(t.id, { calAddedAt: at });
+  }
+
+  /** Adds tasks shared by someone else (new ids, not done), plus repeating ones as new series. */
+  importTasks(items: ImportedTask[], from: string): number {
+    let n = 0;
+    for (const it of items) {
+      const exists = this.tasks().some((t) => t.title === it.title && t.date === it.date && t.time === it.time);
+      if (exists) continue;
+      const base = { title: it.title, date: it.date, time: it.time, duration: it.duration, category: it.category, alarmLead: it.alarmLead, ...(it.note ? { note: it.note } : {}) };
+      if (it.repeat && it.repeat.rule !== 'none') {
+        const made = this.addSeries({ ...base, startDate: it.date, rule: it.repeat.rule, weekday: it.repeat.weekday });
+        if (from) {
+          const ids = new Set(made.map((m) => m.id));
+          this.tasks.update((ts) => ts.map((t) => (ids.has(t.id) ? { ...t, from } : t)));
+          this.save('tasks');
+        }
+      } else {
+        const t = this.addTask(base);
+        if (from) this.updateTask(t.id, { from });
+      }
+      n++;
+    }
+    return n;
+  }
 
   tasksOn(date: DateKey): Task[] {
     return this.tasks()

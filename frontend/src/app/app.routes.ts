@@ -34,6 +34,8 @@ export const routes: Routes = [
   { path: 'calendar', canActivate: [needsProfile], loadComponent: () => import('./pages/calendar.component').then((m) => m.CalendarComponent) },
   { path: 'dashboard', canActivate: [needsProfile], loadComponent: () => import('./pages/dashboard.component').then((m) => m.DashboardComponent) },
   { path: 'profile', canActivate: [needsProfile], loadComponent: () => import('./pages/profile.component').then((m) => m.ProfileComponent) },
+  { path: 'share-tasks', canActivate: [needsProfile], loadComponent: () => import('./pages/share-tasks.component').then((m) => m.ShareTasksComponent) },
+  { path: 'help', canActivate: [needsProfile], loadComponent: () => import('./pages/help.component').then((m) => m.HelpComponent) },
   { path: 'share', canActivate: [needsProfile], loadComponent: () => import('./pages/share.component').then((m) => m.ShareComponent) },
   { path: 'period', canActivate: [femaleOnly], loadComponent: () => import('./pages/period-home.component').then((m) => m.PeriodHomeComponent) },
   { path: 'period/checkin', canActivate: [femaleOnly], loadComponent: () => import('./pages/period-checkin.component').then((m) => m.PeriodCheckinComponent) },

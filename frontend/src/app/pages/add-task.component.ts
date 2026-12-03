@@ -2,12 +2,13 @@ import { ChangeDetectionStrategy, Component, OnInit, computed, inject, input, ou
 import { FormsModule } from '@angular/forms';
 import { Store } from '../core/store.service';
 import { CalendarExport } from '../core/services';
-import { CATEGORIES, CategoryId, RepeatRule, Task } from '../core/models';
+import { CATEGORY_COLORS, CategoryId, RepeatRule, Task } from '../core/models';
 import { DateKey, addDays, fa, formatLong, nowHHMM, persianWeekday, todayKey, WEEKDAYS } from '../core/jalali';
 import { parseQuick } from '../core/logic';
 import { IconComponent, Ui } from '../shared/ui';
 import { JDateComponent } from '../shared/jdate.component';
 import { IcsEvent } from '../core/ics';
+import { Confirm } from '../shared/confirm';
 
 @Component({
   selector: 'tk-add-task',
@@ -64,7 +65,7 @@ import { IcsEvent } from '../core/ics';
         </div>
         <div>
           <p class="label">مدت</p>
-          <div class="grid-2" style="gap: 6px">
+          <div class="dur-grid">
             @for (d of durations; track d.v) {
               <button type="button" class="chip" style="padding: 0 6px" [class.on]="duration() === d.v" (click)="duration.set(d.v)">{{ d.t }}</button>
             }
@@ -86,12 +87,39 @@ import { IcsEvent } from '../core/ics';
       <div>
         <p class="label">دسته</p>
         <div class="chips">
-          @for (c of cats; track c.id) {
+          @for (c of cats(); track c.id) {
             <button type="button" class="chip" [class.on]="category() === c.id" (click)="category.set(c.id)">
               <span class="dot" [style.background]="c.color"></span>{{ c.title }}
             </button>
           }
+          <button type="button" class="chip" aria-label="دسته‌ی دلخواه" [class.on]="newCat() !== null" (click)="openNewCat()"><tk-icon name="edit" [size]="15" /></button>
         </div>
+        @if (newCat(); as nc) {
+          <div class="card soft col" style="gap: 10px; margin-top: 10px">
+            <label class="label" for="nc" style="margin: 0">دسته‌ی تازه</label>
+            <input id="nc" class="field" maxlength="20" placeholder="مثلاً: ورزش، خرید، پروژه" [ngModel]="nc.title" (ngModelChange)="newCat.set({ title: $event, color: nc.color })" />
+            <div class="chips" role="radiogroup" aria-label="رنگ دسته">
+              @for (col of catColors; track col) {
+                <button type="button" role="radio" class="color-dot" [attr.aria-checked]="nc.color === col" [attr.aria-label]="'رنگ ' + ($index + 1)"
+                        [style.background]="col" [class.on]="nc.color === col" (click)="newCat.set({ title: nc.title, color: col })"></button>
+              }
+            </div>
+            <div class="row" style="gap: 8px">
+              <button type="button" class="btn btn-primary btn-sm grow" [disabled]="!nc.title.trim()" (click)="saveNewCat(nc)">افزودن دسته</button>
+              <button type="button" class="btn btn-ghost btn-sm" (click)="newCat.set(null)">انصراف</button>
+            </div>
+            @if (customCats().length) {
+              <div class="muted">دسته‌های خودت (برای حذف، روی × بزن):</div>
+              <div class="chips">
+                @for (c of customCats(); track c.id) {
+                  <button type="button" class="chip" [attr.aria-label]="'حذف دسته‌ی ' + c.title" (click)="removeCat(c.id, c.title)">
+                    <span class="dot" [style.background]="c.color"></span>{{ c.title }} ×
+                  </button>
+                }
+              </div>
+            }
+          </div>
+        }
       </div>
 
       <div class="list" style="background: var(--surface-2)">
@@ -140,18 +168,24 @@ export class AddTaskComponent implements OnInit {
   private store = inject(Store);
   private cal = inject(CalendarExport);
   private ui = inject(Ui);
+  private confirm = inject(Confirm);
   readonly fa = fa;
-  readonly cats = CATEGORIES;
+  readonly cats = computed(() => this.store.categories());
+  readonly customCats = computed(() => this.store.settings().customCats ?? []);
+  readonly catColors = CATEGORY_COLORS;
+  readonly newCat = signal<{ title: string; color: string } | null>(null);
   readonly today = todayKey();
   readonly hours = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, '0'));
   readonly minutes = Array.from({ length: 12 }, (_, i) => String(i * 5).padStart(2, '0'));
   readonly durations = [
+    { v: 5, t: '۵ د' },
+    { v: 10, t: '۱۰ د' },
     { v: 15, t: '۱۵ د' },
     { v: 30, t: '۳۰ د' },
     { v: 60, t: '۱ ساعت' },
     { v: 120, t: '۲ ساعت' },
   ];
-  readonly customDurations = [5, 10, 20, 25, 40, 45, 50, 75, 90, 150, 180, 240, 300, 360, 480];
+  readonly customDurations = [20, 25, 40, 45, 50, 75, 90, 150, 180, 240, 300, 360, 480];
   readonly alarms = [
     { v: -1, t: 'بدون هشدار' },
     { v: 0, t: 'سر وقت' },
@@ -223,6 +257,28 @@ export class AddTaskComponent implements OnInit {
     if (p.duration) this.duration.set(p.duration);
   }
 
+  openNewCat(): void {
+    this.newCat.set(this.newCat() ? null : { title: '', color: CATEGORY_COLORS[this.customCats().length % CATEGORY_COLORS.length] });
+  }
+
+  saveNewCat(nc: { title: string; color: string }): void {
+    if (!nc.title.trim()) return;
+    if (this.cats().some((c) => c.title === nc.title.trim())) {
+      this.ui.say('این دسته از قبل هست.');
+      return;
+    }
+    const c = this.store.addCategory(nc.title, nc.color);
+    this.category.set(c.id);
+    this.newCat.set(null);
+  }
+
+  async removeCat(id: string, title: string): Promise<void> {
+    const ok = await this.confirm.ask({ title: 'حذف دسته‌ی «' + title + '»؟', body: 'کارهایی که این دسته را دارند می‌مانند و «بدون دسته» نشان داده می‌شوند.', ok: 'حذف', danger: true });
+    if (!ok) return;
+    this.store.deleteCategory(id);
+    if (this.category() === id) this.category.set('personal');
+  }
+
   save(): void {
     const raw = this.title().trim();
     if (!raw) return;
@@ -233,18 +289,26 @@ export class AddTaskComponent implements OnInit {
     const events: IcsEvent[] = [];
     const t = this.task();
     if (t) {
-      this.store.updateTask(t.id, base);
-      if (this.toCalendar()) events.push(this.cal.taskEvent({ ...t, ...base }));
+      const moved = t.date !== base.date || t.time !== base.time || t.duration !== base.duration || t.title !== base.title;
+      this.store.updateTask(t.id, moved ? { ...base, calAddedAt: undefined } : base);
+      if (this.toCalendar()) {
+        events.push(this.cal.taskEvent({ ...t, ...base }));
+        this.store.markInCalendar({ ...t, ...base });
+      }
       this.ui.say('تغییرات ذخیره شد.');
     } else if (this.repeat() === 'none') {
       const made = this.store.addTask(base);
-      if (this.toCalendar()) events.push(this.cal.taskEvent(made));
+      if (this.toCalendar()) {
+        events.push(this.cal.taskEvent(made));
+        this.store.markInCalendar(made);
+      }
       this.ui.say(this.toCalendar() ? 'ذخیره شد. «Add to Calendar» رو بزن تا هشدار تنظیم بشه.' : 'کار ذخیره شد.');
     } else {
       const made = this.store.addSeries({ ...base, startDate: this.date(), rule: this.repeat(), weekday: persianWeekday(this.date()) });
       if (this.toCalendar() && made[0]) {
         const rr = { daily: 'FREQ=DAILY', weekdays: 'FREQ=WEEKLY;BYDAY=SA,SU,MO,TU,WE', weekly: 'FREQ=WEEKLY', none: '' }[this.repeat()];
         events.push({ ...this.cal.taskEvent(made[0]), uid: 'series-' + made[0].seriesId, rrule: rr });
+        this.store.markInCalendar(made[0]);
       }
       this.ui.say('کار تکراری ذخیره شد.');
     }

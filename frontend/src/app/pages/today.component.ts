@@ -1,11 +1,11 @@
 import { yourWord } from '../core/logic';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { Store } from '../core/store.service';
 import { BackupService, CalendarExport, OccasionsService, Quote, QuotesService } from '../core/services';
 import { AutoBackupService } from '../core/system';
 import { Confirm } from '../shared/confirm';
-import { CATEGORIES, Task } from '../core/models';
+import { Task } from '../core/models';
 import { dateAt, diffDays, fa, formatDuration, formatLong, formatShort, minutesOf } from '../core/jalali';
 import { liveStreak, stageOf } from '../core/logic';
 import { IconComponent, ModeSwitchComponent, Ui } from '../shared/ui';
@@ -25,7 +25,10 @@ import { JavanehComponent, JavanehMood } from '../avatars/javaneh.component';
             <div class="sub">{{ dateLabel() }}</div>
           </div>
         </a>
-        <tk-mode-switch />
+        <div class="row" style="gap: 6px">
+          <a class="icon-btn" routerLink="/share-tasks" aria-label="فرستادن و دریافت کارها"><tk-icon name="send" [size]="19" /></a>
+          <tk-mode-switch />
+        </div>
       </header>
 
       <section class="card hero row" style="gap: 16px">
@@ -125,11 +128,18 @@ import { JavanehComponent, JavanehMood } from '../avatars/javaneh.component';
                   <div style="font-size: 14px; font-weight: 700" [style.text-decoration]="item.task!.done ? 'line-through' : null">{{ item.task!.title }}</div>
                   <div class="muted">{{ dur(item.task!.duration) }} · {{ catTitle(item.task!) }}{{ item.task!.seriesId ? ' · تکراری' : '' }}</div>
                 </button>
-                @if (item.task!.alarmLead >= 0 && !item.task!.done) {
-                  <tk-icon name="bell" [size]="15" [style.color]="color(item.task!)" />
+                @if (!item.task!.done) {
+                  @if (store.inCalendar(item.task!)) {
+                    <button type="button" class="btn-icon bell-off" [attr.aria-label]="'در تقویم گوشی است: ' + item.task!.title" (click)="calendarAgain(item.task!)">
+                      <tk-icon name="bell" [size]="17" /><span class="bell-tick" aria-hidden="true">✓</span>
+                    </button>
+                  } @else {
+                    <button type="button" class="btn-icon" [style.color]="color(item.task!)" [attr.aria-label]="'افزودن به تقویم گوشی: ' + item.task!.title" (click)="toPhone(item.task!)">
+                      <tk-icon name="bell" [size]="17" />
+                    </button>
+                  }
                 }
-                <button type="button" class="btn-icon" [attr.aria-label]="'ویرایش ' + item.task!.title" (click)="edit(item.task!)"><tk-icon name="edit" [size]="17" /></button>
-                <button type="button" class="btn-icon danger" [attr.aria-label]="'حذف ' + item.task!.title" (click)="remove(item.task!)"><tk-icon name="trash" [size]="17" /></button>
+                <button type="button" class="btn-icon" [attr.aria-label]="'گزینه‌های ' + item.task!.title" (click)="menu.set(item.task!)"><tk-icon name="more" [size]="20" [stroke]="3.2" /></button>
               </div>
             </div>
           }
@@ -156,7 +166,7 @@ import { JavanehComponent, JavanehMood } from '../avatars/javaneh.component';
           <button class="list-row" type="button" (click)="toggle(t); menu.set(null)"><tk-icon name="check" [size]="20" />{{ t.done ? 'برگرداندن به انجام‌نشده' : 'انجام شد' }}</button>
           <button class="list-row" type="button" (click)="edit(t)"><tk-icon name="edit" [size]="20" />ویرایش</button>
           <button class="list-row" type="button" (click)="tomorrow(t)"><tk-icon name="left" [size]="20" />انتقال به فردا</button>
-          <button class="list-row" type="button" (click)="toPhone(t)"><tk-icon name="calendar" [size]="20" />افزودن به تقویم گوشی (با هشدار)</button>
+          <button class="list-row" type="button" (click)="shareOne(t)"><tk-icon name="send" [size]="20" />فرستادن این کار برای کسی</button>
           @if (t.seriesId) {
             <button class="list-row" type="button" (click)="stopSeries(t)"><tk-icon name="repeat" [size]="20" />توقف تکرار این کار</button>
           }
@@ -182,6 +192,18 @@ export class TodayComponent {
   readonly long = (k: string) => formatLong(k, false);
 
   readonly menu = signal<Task | null>(null);
+  private router = inject(Router);
+
+  /** Bell (inactive = already in the calendar): offer to add it again, e.g. after deleting the event there. */
+  async calendarAgain(t: Task): Promise<void> {
+    const ok = await this.confirm.ask({ title: 'این کار در تقویم گوشی هست', body: 'اگه رویدادش رو از تقویم پاک کردی، می‌تونی دوباره اضافه‌اش کنی.', ok: 'دوباره اضافه کن', cancel: 'باشه' });
+    if (ok) this.cal.open([this.cal.taskEvent(t)], 'tasky-' + t.title.slice(0, 20));
+  }
+
+  shareOne(t: Task): void {
+    this.menu.set(null);
+    this.router.navigate(['/share-tasks'], { queryParams: { id: t.id } });
+  }
   readonly celebrate = signal(false);
   readonly quote = signal<Quote | null>(null);
   readonly dragId = signal<string | null>(null);
@@ -245,11 +267,11 @@ export class TodayComponent {
   }
 
   color(t: Task): string {
-    return CATEGORIES.find((c) => c.id === t.category)?.color ?? '#94A3B8';
+    return this.store.catOf(t.category).color;
   }
 
   catTitle(t: Task): string {
-    return CATEGORIES.find((c) => c.id === t.category)?.title ?? '';
+    return this.store.catOf(t.category).title;
   }
 
   toggle(t: Task): void {
@@ -280,7 +302,9 @@ export class TodayComponent {
     this.ui.openAdd(t.date, t);
   }
 
+  /** Bell (active): send this task to the phone's calendar; the bell then turns inactive. */
   toPhone(t: Task): void {
+    this.store.markInCalendar(t);
     this.cal.open([this.cal.taskEvent(t)], 'tasky-' + t.title.slice(0, 20));
     this.menu.set(null);
   }

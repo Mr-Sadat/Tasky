@@ -3,7 +3,8 @@ import { DateKey } from './jalali';
 export type Gender = 'female' | 'male';
 export type AppMode = 'tasky' | 'period';
 
-export type CategoryId = 'work' | 'home' | 'health' | 'personal' | 'study' | 'family';
+/** Built-in ids ('work', 'home', …) or a custom category id ('c-…'). */
+export type CategoryId = string;
 
 export interface Category {
   id: CategoryId;
@@ -20,6 +21,11 @@ export const CATEGORIES: Category[] = [
   { id: 'family', title: 'خانواده', color: '#2DD4BF' },
 ];
 
+/** Colors offered for custom categories. */
+export const CATEGORY_COLORS = ['#FB923C', '#F87171', '#34D399', '#38BDF8', '#A78BFA', '#F472B6', '#FACC15', '#94A3B8'];
+
+export const UNKNOWN_CATEGORY: Category = { id: '', title: 'بدون دسته', color: '#94A3B8' };
+
 export type RepeatRule = 'none' | 'daily' | 'weekdays' | 'weekly';
 
 export interface Task {
@@ -35,6 +41,10 @@ export interface Task {
   seriesId?: string;
   note?: string;
   createdAt: string;
+  /** When it was last sent to the phone's calendar (bell turns inactive). Cleared when date/time change. */
+  calAddedAt?: string;
+  /** Imported from a task file someone shared (their name). */
+  from?: string;
 }
 
 export interface Series {
@@ -48,6 +58,8 @@ export interface Series {
   startDate: DateKey;
   alarmLead: number;
   active: boolean;
+  /** The repeating event was sent to the phone's calendar. */
+  calAddedAt?: string;
 }
 
 export type OccasionKind = 'birthday' | 'anniversary' | 'other';
@@ -101,6 +113,8 @@ export interface Settings {
   letter?: { k: string; seenAt: string };
   /** Saving files: the one-time "Tasky folder" guide was dismissed. */
   folderGuideDismissed?: boolean;
+  /** Categories the user made (pencil chip in the add-task sheet). */
+  customCats?: Category[];
 }
 
 export const DEFAULT_SETTINGS: Settings = {

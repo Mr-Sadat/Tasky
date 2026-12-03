@@ -137,6 +137,11 @@ import { JalaliDate } from '../core/models';
       }
 
       <!-- ===== Shared ===== -->
+      <a routerLink="/help" class="card row" style="text-decoration: none; color: inherit; gap: 12px">
+        <tk-icon name="help" [size]="22" style="color: var(--accent)" />
+        <span class="grow"><b>راهنما و درباره‌ی تسکی</b><div class="muted">پشتیبان، رشد جوانه، نکته‌ها، حریم خصوصی</div></span>
+        <tk-icon name="left" [size]="16" />
+      </a>
       <section class="list">
         <div class="list-head">اطلاعات من</div>
         <button type="button" class="list-row" (click)="editMe()">
