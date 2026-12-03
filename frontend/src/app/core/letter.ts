@@ -112,7 +112,7 @@ export async function tryUnlock(
 /** Binary payloads (e.g. the letter's music): 12-byte IV followed by the AES-GCM ciphertext. */
 export async function sealBinary(data: Uint8Array, keyHex: string): Promise<Uint8Array> {
   const iv = globalThis.crypto.getRandomValues(new Uint8Array(12));
-  const ct = new Uint8Array(await subtle().encrypt({ name: 'AES-GCM', iv }, await aesKey(keyHex), data));
+  const ct = new Uint8Array(await subtle().encrypt({ name: 'AES-GCM', iv }, await aesKey(keyHex), data as unknown as BufferSource));
   const out = new Uint8Array(12 + ct.length);
   out.set(iv, 0);
   out.set(ct, 12);
