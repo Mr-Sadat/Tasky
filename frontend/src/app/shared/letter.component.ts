@@ -15,8 +15,8 @@ export class LetterService {
   }
 
   close(): void {
-    // During setup the music keeps playing into the next screens (onboarding stops it after the cycle screen).
-    if (!this.showing()?.keepMusic) this.music.stop(1500);
+    // «ورود به تسکی» / «بستن» ends the music at once.
+    this.music.stop(0);
     this.showing.set(null);
     this.done?.();
     this.done = null;
