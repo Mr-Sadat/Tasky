@@ -2,23 +2,23 @@ import { ChangeDetectionStrategy, Component, Injectable, computed, inject, input
 import { Router, RouterLink, RouterLinkActive } from '@angular/router';
 import { Store } from '../core/store.service';
 import { DateKey, fa, jalaliMonthLength, keyOfJalali, persianWeekday } from '../core/jalali';
-import { Task } from '../core/models';
+import { Task, UnscheduledTask } from '../core/models';
 
 /** App-wide UI state: add-task sheet, toasts. */
 @Injectable({ providedIn: 'root' })
 export class Ui {
-  readonly addTaskFor = signal<DateKey | null>(null);
-  /** Task being edited in the add-task sheet (null = new task). */
-  readonly editing = signal<Task | null>(null);
+  readonly taskSheet = signal<{ date: DateKey; editing?: Task; scheduling?: UnscheduledTask } | null>(null);
 
-  openAdd(date: DateKey, task: Task | null = null): void {
-    this.editing.set(task);
-    this.addTaskFor.set(date);
+  openAdd(date: DateKey, task?: Task): void {
+    this.taskSheet.set({ date, editing: task });
+  }
+
+  openSchedule(date: DateKey, task: UnscheduledTask): void {
+    this.taskSheet.set({ date, scheduling: task });
   }
 
   closeAdd(): void {
-    this.addTaskFor.set(null);
-    this.editing.set(null);
+    this.taskSheet.set(null);
   }
   readonly toast = signal<string | null>(null);
   private t: ReturnType<typeof setTimeout> | undefined;

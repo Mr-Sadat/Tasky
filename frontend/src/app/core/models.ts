@@ -47,6 +47,8 @@ export interface Task {
   from?: string;
 }
 
+export type UnscheduledTask = Pick<Task, 'id' | 'title' | 'done'>;
+
 export interface Series {
   id: string;
   title: string;

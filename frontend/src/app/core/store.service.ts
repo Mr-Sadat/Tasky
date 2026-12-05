@@ -1,19 +1,19 @@
 import { Injectable, computed, signal } from '@angular/core';
-import { dbAll, dbClear, dbSet, requestPersistence } from './db';
+import { dbAll, dbClear, dbSet, dbSetMany, requestPersistence } from './db';
 import { APP_VERSION } from './version';
 import { DateKey, addDays, todayKey } from './jalali';
 import {
   CATEGORIES, Category, Cycle, DEFAULT_SETTINGS, DayLog, MonthSummary, PeriodSettings, PersonalOccasion, Profile, Progress,
-  Series, Settings, Task, UNKNOWN_CATEGORY, uid,
+  Series, Settings, Task, UNKNOWN_CATEGORY, UnscheduledTask, uid,
 } from './models';
 import type { ImportedTask } from './task-share';
 import { Bag, Snapshot, hashString, materializeSeries, purgeTasks, stableStringify, touchStreak } from './logic';
 import { applyRetention, sortCycles } from './cycle';
 
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 
 type Keys =
-  | 'profile' | 'settings' | 'tasks' | 'series' | 'occasions' | 'progress' | 'summaries'
+  | 'profile' | 'settings' | 'tasks' | 'unscheduledTasks' | 'series' | 'occasions' | 'progress' | 'summaries'
   | 'cycles' | 'logs' | 'periodSettings' | 'bags';
 
 /** Single source of truth. Every mutation goes through a method here and is persisted to IndexedDB. */
@@ -31,6 +31,7 @@ export class Store {
   readonly profile = signal<Profile | null>(null);
   readonly settings = signal<Settings>({ ...DEFAULT_SETTINGS });
   readonly tasks = signal<Task[]>([]);
+  readonly unscheduledTasks = signal<UnscheduledTask[]>([]);
   readonly series = signal<Series[]>([]);
   readonly occasions = signal<PersonalOccasion[]>([]);
   readonly progress = signal<Progress>({ totalDone: 0, streak: 0, bestStreak: 0 });
@@ -49,6 +50,7 @@ export class Store {
     this.profile.set(get<Profile | null>('profile', null));
     this.settings.set({ ...DEFAULT_SETTINGS, ...get<Partial<Settings>>('settings', {}) });
     this.tasks.set(get('tasks', []));
+    this.unscheduledTasks.set(get('unscheduledTasks', []));
     this.series.set(get('series', []));
     this.occasions.set(get('occasions', []));
     this.progress.set(get('progress', { totalDone: 0, streak: 0, bestStreak: 0 }));
@@ -59,11 +61,15 @@ export class Store {
     this.bags.set(get('bags', {}));
     this.housekeeping();
     this.ready.set(true);
-    setInterval(() => {
+    const refreshTime = () => {
       const before = this.today();
       this.now.set(new Date());
       if (this.today() !== before) this.housekeeping();
-    }, 30000);
+    };
+    setInterval(refreshTime, 30000);
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) refreshTime();
+    });
     if (this.profile()?.onboarded) this.persisted.set(await requestPersistence());
   }
 
@@ -92,6 +98,7 @@ export class Store {
   save(k: Keys): void {
     const map: Record<Keys, () => unknown> = {
       profile: this.profile, settings: this.settings, tasks: this.tasks, series: this.series,
+      unscheduledTasks: this.unscheduledTasks,
       occasions: this.occasions, progress: this.progress, summaries: this.summaries, cycles: this.cycles,
       logs: this.logs, periodSettings: this.periodSettings, bags: this.bags,
     };
@@ -182,6 +189,38 @@ export class Store {
     this.tasks.update((ts) => [...ts, task]);
     this.save('tasks');
     return task;
+  }
+
+  addUnscheduledTask(title: string): void {
+    const text = title.trim().slice(0, 80);
+    if (!text) return;
+    this.unscheduledTasks.update((tasks) => [...tasks, { id: uid(), title: text, done: false }]);
+    this.save('unscheduledTasks');
+  }
+
+  setUnscheduledTaskDone(id: string, done: boolean): void {
+    this.unscheduledTasks.update((tasks) => tasks.map((task) => (task.id === id ? { ...task, done } : task)));
+    this.save('unscheduledTasks');
+  }
+
+  deleteUnscheduledTask(id: string): void {
+    this.unscheduledTasks.update((tasks) => tasks.filter((task) => task.id !== id));
+    this.save('unscheduledTasks');
+  }
+
+  async scheduleTask(id: string, plan: Omit<Task, 'id' | 'done' | 'createdAt'>): Promise<boolean> {
+    const source = this.unscheduledTasks().find((task) => task.id === id);
+    if (!source) return false;
+    const task: Task = { ...plan, id, done: source.done, createdAt: new Date().toISOString() };
+    const tasks = [...this.tasks(), task];
+    const unscheduledTasks = this.unscheduledTasks().filter((item) => item.id !== id);
+    const progress = this.progress();
+    const nextProgress = source.done ? { ...progress, totalDone: progress.totalDone + 1 } : null;
+    await dbSetMany({ tasks, unscheduledTasks, ...(nextProgress ? { progress: nextProgress } : {}) });
+    this.tasks.set(tasks);
+    this.unscheduledTasks.set(unscheduledTasks);
+    if (nextProgress) this.progress.set(nextProgress);
+    return true;
   }
 
   addSeries(s: Omit<Series, 'id' | 'active'>): Task[] {
@@ -301,6 +340,7 @@ export class Store {
   backupData(): Record<string, unknown> {
     return {
       profile: this.profile(), settings: { ...this.settings(), pin: undefined }, tasks: this.tasks(),
+      unscheduledTasks: this.unscheduledTasks(),
       series: this.series(), occasions: this.occasions(), progress: this.progress(), summaries: this.summaries(),
       cycles: this.cycles(), logs: this.logs(), periodSettings: this.periodSettings(), bags: this.bags(),
     };

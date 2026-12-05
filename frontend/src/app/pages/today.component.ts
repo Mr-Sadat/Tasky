@@ -152,6 +152,33 @@ import { JavanehComponent, JavanehMood } from '../avatars/javaneh.component';
           <div style="font-size: 14.5px; font-weight: 700; line-height: 1.9; margin-top: 2px">«{{ q.text }}»</div>
         </div>
       }
+
+      <section class="card col" aria-labelledby="unscheduled-heading">
+        <h2 class="h2" id="unscheduled-heading">کارهای بدون زمان‌بندی</h2>
+        <form class="row" (submit)="$event.preventDefault(); addUnscheduled(title)">
+          <input #title class="field grow" type="text" maxlength="80" required
+                 aria-label="عنوان کار بدون زمان‌بندی" placeholder="چه کاری می‌خوای انجام بدی؟" />
+          <button type="submit" class="btn btn-primary btn-sm">افزودن</button>
+        </form>
+        @for (t of store.unscheduledTasks(); track t.id) {
+          <div class="row">
+            <label class="row grow" style="min-height: 44px">
+              <input #done type="checkbox" style="width: 20px; height: 20px; flex: none; accent-color: var(--accent)"
+                     [checked]="t.done" (change)="store.setUnscheduledTaskDone(t.id, done.checked)" />
+              <span style="overflow-wrap: anywhere" [class.sub]="t.done" [style.text-decoration]="t.done ? 'line-through' : null">{{ t.title }}</span>
+            </label>
+            <button type="button" class="btn-icon" [attr.aria-label]="'مشخص کردن زمان برای ' + t.title"
+                    title="مشخص کردن زمان" (click)="ui.openSchedule(store.today(), t)">
+              <tk-icon name="timer" [size]="18" />
+            </button>
+            <button type="button" class="btn-icon danger" [attr.aria-label]="'حذف ' + t.title" (click)="removeUnscheduled(t.id, t.title)">
+              <tk-icon name="trash" [size]="18" />
+            </button>
+          </div>
+        } @empty {
+          <div class="sub small">هنوز کاری در این فهرست نداری.</div>
+        }
+      </section>
     </div>
 
     @if (menu(); as t) {
@@ -182,7 +209,7 @@ export class TodayComponent {
   readonly occ = inject(OccasionsService);
   private quotes = inject(QuotesService);
   private cal = inject(CalendarExport);
-  private ui = inject(Ui);
+  protected readonly ui = inject(Ui);
   private confirm = inject(Confirm);
   private backup = inject(BackupService);
   readonly backups = inject(AutoBackupService);
@@ -262,8 +289,20 @@ export class TodayComponent {
   constructor() {
     effect(() => {
       if (!this.quotes.loaded()) return;
+      this.store.today();
       untracked(() => this.quote.set(this.quotes.dailyFor('tasky', this.quotes.taskyCats())));
     });
+  }
+
+  addUnscheduled(input: HTMLInputElement): void {
+    this.store.addUnscheduledTask(input.value);
+    input.value = '';
+  }
+
+  async removeUnscheduled(id: string, title: string): Promise<void> {
+    if (await this.confirm.ask({ title: 'حذف «' + title + '»؟', ok: 'حذف', danger: true })) {
+      this.store.deleteUnscheduledTask(id);
+    }
   }
 
   color(t: Task): string {

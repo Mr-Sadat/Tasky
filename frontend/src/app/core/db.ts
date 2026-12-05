@@ -76,6 +76,37 @@ export async function dbDel(key: string): Promise<void> {
   await tx('readwrite', (s) => s.delete(key));
 }
 
+/** Commit related values together before publishing the change in the UI. */
+export async function dbSetMany(values: Record<string, unknown>): Promise<void> {
+  const entries = Object.entries(values).map(([key, value]) => [key, JSON.stringify(value)] as const);
+  const db = await open();
+  if (!db) {
+    const written: [string, string | null][] = [];
+    try {
+      for (const [key, value] of entries) {
+        const storageKey = 'tasky:' + key;
+        const previous = localStorage.getItem(storageKey);
+        localStorage.setItem(storageKey, value);
+        written.push([storageKey, previous]);
+      }
+    } catch (error) {
+      for (const [key, previous] of written.reverse()) {
+        if (previous === null) localStorage.removeItem(key);
+        else localStorage.setItem(key, previous);
+      }
+      throw error;
+    }
+    return;
+  }
+  await new Promise<void>((resolve, reject) => {
+    const transaction = db.transaction(STORE, 'readwrite');
+    transaction.oncomplete = () => resolve();
+    transaction.onabort = () => reject(transaction.error);
+    const store = transaction.objectStore(STORE);
+    for (const [key, value] of entries) store.put(JSON.parse(value), key);
+  });
+}
+
 export async function dbClear(): Promise<void> {
   const db = await open();
   if (!db) {

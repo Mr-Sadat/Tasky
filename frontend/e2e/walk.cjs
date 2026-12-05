@@ -5,6 +5,7 @@
 const { chromium, devices } = require('playwright');
 const fs = require('fs');
 const path = require('path');
+const { version } = require('../src/app/release.json');
 
 const BASE = process.env.BASE || 'http://localhost:8766/Tasky/';
 const SITE = process.env.SITE; // served folder, used to simulate a new release
@@ -33,7 +34,7 @@ const check = (name, ok, extra = '') => { results.push({ name, ok: !!ok, extra }
 
   // ---------- Welcome & onboarding ----------
   await page.goto(BASE, { waitUntil: 'networkidle' });
-  const VER = process.env.VER || '۲.۳.۰';
+  const VER = process.env.VER || version.replace(/\d/g, (digit) => '۰۱۲۳۴۵۶۷۸۹'[Number(digit)]);
   check('welcome shows version ' + VER, await page.getByText('نسخه‌ی ' + VER).isVisible());
   await shot('01-welcome');
   check('welcome: new general welcome text', await page.getByText('به تسکی خوش آمدی').isVisible() && await page.getByText('همراهی کوچک و آرام').isVisible());
@@ -59,6 +60,38 @@ const check = (name, ok, extra = '') => { results.push({ name, ok: !!ok, extra }
   await page.getByRole('button', { name: 'ادامه' }).click();
   await page.getByRole('button', { name: 'بزن بریم' }).click();
   await page.waitForTimeout(500);
+
+  // ---------- Daily quote and unscheduled checklist ----------
+  const dailyQuote = page.getByText('جمله‌ی امروز', { exact: true }).locator('..');
+  const firstQuote = await dailyQuote.innerText();
+  const checklist = page.getByRole('region', { name: 'کارهای بدون زمان‌بندی' });
+  const checklistTitle = checklist.getByRole('textbox', { name: 'عنوان کار بدون زمان‌بندی' });
+  await checklistTitle.fill('  خرید باتری  ');
+  await checklistTitle.press('Enter');
+  const battery = checklist.getByRole('checkbox', { name: 'خرید باتری' });
+  await battery.check();
+  await page.waitForFunction(() => new Promise((resolve) => {
+    const request = indexedDB.open('tasky');
+    request.onsuccess = () => {
+      const db = request.result;
+      const read = db.transaction('kv').objectStore('kv').get('unscheduledTasks');
+      read.onsuccess = () => {
+        db.close();
+        resolve(read.result?.some((task) => task.title === 'خرید باتری' && task.done));
+      };
+    };
+  }));
+  await page.reload({ waitUntil: 'networkidle' });
+  check('daily quote: same on reload', await dailyQuote.innerText() === firstQuote);
+  check('unscheduled task: completion persists after reload', await battery.isChecked());
+  await battery.uncheck();
+  check('unscheduled task: can be reopened', !(await battery.isChecked()));
+  await checklistTitle.fill('کار موقت');
+  await checklist.getByRole('button', { name: 'افزودن', exact: true }).click();
+  await checklist.getByRole('button', { name: 'حذف کار موقت' }).click();
+  await confirmYes('حذف');
+  const removed = await checklist.getByRole('checkbox', { name: 'کار موقت' }).waitFor({ state: 'detached', timeout: 5000 }).then(() => true, () => false);
+  check('unscheduled task: can be deleted', removed);
 
   // ---------- Today: add, edit, delete ----------
   const add = async (title) => {
@@ -215,7 +248,9 @@ const check = (name, ok, extra = '') => { results.push({ name, ok: !!ok, extra }
   await dl.saveAs(backupPath);
   const bk = JSON.parse(fs.readFileSync(backupPath, 'utf8'));
   check('backup file name', /^Tasky-backup-14\d\d-\d\d-\d\d\.json$/.test(dl.suggestedFilename()), dl.suggestedFilename());
-  check('backup contains tasks and no PIN', bk.app === 'tasky' && bk.version === (process.env.VERSION_ASCII || '2.3.0') && bk.data.tasks.length >= 4 && !bk.data.settings.pin);
+  check('backup contains scheduled and unscheduled tasks and no PIN',
+    bk.app === 'tasky' && bk.version === (process.env.VERSION_ASCII || version) &&
+    bk.data.tasks.length >= 4 && bk.data.unscheduledTasks?.some((t) => t.title === 'خرید باتری') && !bk.data.settings.pin);
   await page.waitForTimeout(400);
   t = await body();
   check('profile shows last successful backup date', t.includes('آخرین فایل پشتیبان'));
@@ -398,12 +433,49 @@ const check = (name, ok, extra = '') => { results.push({ name, ok: !!ok, extra }
   await page.goto(BASE + '#/today');
   await page.waitForTimeout(600);
   check('forgot PIN: tasks restored', await page.getByText('کلاس زبان انگلیسی').isVisible());
+  check('forgot PIN: unscheduled task restored', await battery.isVisible() && !(await battery.isChecked()));
   check('mode follows screen (tasky nav on Today)', await nav('امروز').isVisible() && (await page.getByRole('button', { name: 'تسکی', exact: true }).getAttribute('aria-pressed')) === 'true');
   await shot('15-restored');
 
   // ---------- Data files ----------
   const occ = await page.evaluate(async () => (await (await fetch('data/occasions/1407.json')).json()).year);
   check('1407 occasions file served', occ === 1407);
+
+  await checklistTitle.fill('تماس بدون زمان');
+  await checklistTitle.press('Enter');
+  const call = checklist.getByRole('checkbox', { name: 'تماس بدون زمان' });
+  await call.check();
+  const specifyTime = checklist.getByRole('button', { name: 'مشخص کردن زمان برای تماس بدون زمان' });
+  const schedule = page.getByRole('dialog', { name: 'مشخص کردن زمان' });
+  await specifyTime.click();
+  await schedule.getByRole('button', { name: 'بستن' }).click();
+  await schedule.waitFor({ state: 'hidden' });
+  check('scheduling: cancel leaves the task checked in the checklist', await call.isChecked());
+  await specifyTime.click();
+  check('scheduling: title is prefilled', await schedule.getByRole('textbox', { name: 'عنوان کار' }).inputValue() === 'تماس بدون زمان');
+  await schedule.getByRole('button', { name: 'فردا', exact: true }).click();
+  await schedule.getByLabel('ساعت', { exact: true }).selectOption('18');
+  await schedule.getByLabel('دقیقه', { exact: true }).selectOption('25');
+  await schedule.getByRole('button', { name: 'انتقال به برنامه' }).click();
+  await schedule.waitFor({ state: 'hidden' });
+  await page.reload({ waitUntil: 'networkidle' });
+  check('scheduling: task leaves the checklist after saving', await call.count() === 0);
+
+  const beforeMidnight = await dailyQuote.innerText();
+  await page.clock.setFixedTime(new Date(Date.now() + 86400000));
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await page.waitForFunction((previous) => {
+    const label = [...document.querySelectorAll('.card .muted')].find((el) => el.textContent === 'جمله‌ی امروز');
+    return label && label.parentElement.innerText !== previous;
+  }, beforeMidnight);
+  check('daily quote: refreshes on the next day without reload', true);
+  check('unscheduled task: stays on the checklist the next day', await battery.isVisible());
+  const moved = page.getByRole('group', { name: 'تماس بدون زمان', exact: true });
+  await moved.waitFor();
+  check('scheduling: task appears once on the selected day at the selected time, still checked',
+    await moved.count() === 1 && await moved.locator('..').getByText('۱۸:۲۵', { exact: true }).isVisible() &&
+    await moved.getByRole('button', { name: 'برگرداندن' }).isVisible());
+
 
   check('no page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
   const failed = results.filter((r) => !r.ok);

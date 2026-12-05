@@ -376,6 +376,7 @@ export class ProfileComponent {
     if (this.files.canPickFolder) this.loadFolder();
     effect(() => {
       if (!this.quotes.loaded()) return;
+      this.store.today();
       const period = this.isPeriod();
       const ph = this.phase();
       untracked(() =>
@@ -421,7 +422,7 @@ export class ProfileComponent {
     else delete next.partner;
     if (next.birth) delete next.age;
     this.store.setProfile(next);
-    if ((p.partner ?? '') !== partner || p.name !== next.name) this.quotes.resetDaily();
+    if ((p.partner ?? '') !== partner || p.name !== next.name) this.quotes.resetPeriodQuotes();
     this.savingMe.set(true);
     try {
       this.me.set(null);

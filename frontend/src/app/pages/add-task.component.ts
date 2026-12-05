@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, OnInit, computed, inject, input, ou
 import { FormsModule } from '@angular/forms';
 import { Store } from '../core/store.service';
 import { CalendarExport } from '../core/services';
-import { CATEGORY_COLORS, CategoryId, RepeatRule, Task } from '../core/models';
+import { CATEGORY_COLORS, CategoryId, RepeatRule, Task, UnscheduledTask } from '../core/models';
 import { DateKey, addDays, fa, formatLong, nowHHMM, persianWeekday, todayKey, WEEKDAYS } from '../core/jalali';
 import { parseQuick } from '../core/logic';
 import { IconComponent, Ui } from '../shared/ui';
@@ -15,19 +15,19 @@ import { Confirm } from '../shared/confirm';
   imports: [FormsModule, IconComponent, JDateComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="backdrop" (click)="closed.emit()"></div>
-    <div class="sheet" role="dialog" aria-modal="true" [attr.aria-label]="task() ? 'ویرایش کار' : 'افزودن کار جدید'">
+    <div class="backdrop" (click)="close()"></div>
+    <div class="sheet" role="dialog" aria-modal="true" [attr.aria-label]="heading()">
       <span class="grab" aria-hidden="true"></span>
       <div class="between">
-        <h2 class="h1" style="font-size: 18px">{{ task() ? 'ویرایش کار' : 'کار جدید' }}</h2>
-        <button class="icon-btn" type="button" aria-label="بستن" (click)="closed.emit()"><tk-icon name="close" [size]="18" /></button>
+        <h2 class="h1" style="font-size: 18px">{{ scheduling() ? heading() : (task() ? 'ویرایش کار' : 'کار جدید') }}</h2>
+        <button class="icon-btn" type="button" aria-label="بستن" [disabled]="saving()" (click)="close()"><tk-icon name="close" [size]="18" /></button>
       </div>
 
       <div>
         <label class="sr-only" for="tt">عنوان کار</label>
         <input id="tt" class="field" style="font-weight: 700; font-size: 16px; border-color: var(--accent)" placeholder="چی کار داری؟"
                [ngModel]="title()" (ngModelChange)="onTitle($event)" maxlength="80" autocomplete="off" />
-        @if (!task()) {
+        @if (!task() && !scheduling()) {
           <div class="muted" style="margin-top: 6px">نکته: بنویس «جلسه فردا ساعت ۱۰ به مدت ۱ ساعت» تا خودکار پر بشه</div>
         }
       </div>
@@ -130,7 +130,7 @@ import { Confirm } from '../shared/confirm';
             @for (a of alarms; track a.v) { <option [value]="a.v">{{ a.t }}</option> }
           </select>
         </div>
-        @if (!task()) {
+        @if (!task() && !scheduling()) {
           <div class="list-row">
             <tk-icon name="repeat" [size]="20" />
             <label class="grow" for="rp">تکرار</label>
@@ -142,19 +142,21 @@ import { Confirm } from '../shared/confirm';
             </select>
           </div>
         }
-        <div class="list-row">
-          <tk-icon name="calendar" [size]="20" />
-          <div class="grow">
-            <div>افزودن به تقویم گوشی</div>
-            <div class="muted">زنگ مطمئن حتی وقتی تسکی بسته‌ست</div>
+        @if (!scheduling()) {
+          <div class="list-row">
+            <tk-icon name="calendar" [size]="20" />
+            <div class="grow">
+              <div>افزودن به تقویم گوشی</div>
+              <div class="muted">زنگ مطمئن حتی وقتی تسکی بسته‌ست</div>
+            </div>
+            <button type="button" class="switch" role="switch" [class.on]="toCalendar()" [attr.aria-checked]="toCalendar()"
+                    aria-label="افزودن به تقویم گوشی" (click)="toCalendar.set(!toCalendar())"></button>
           </div>
-          <button type="button" class="switch" role="switch" [class.on]="toCalendar()" [attr.aria-checked]="toCalendar()"
-                  aria-label="افزودن به تقویم گوشی" (click)="toCalendar.set(!toCalendar())"></button>
-        </div>
+        }
       </div>
 
-      <button class="btn btn-primary btn-block" type="button" [disabled]="!title().trim()" (click)="save()">
-        {{ task() ? 'ذخیره تغییرات' : 'ذخیره کار' }}
+      <button class="btn btn-primary btn-block" type="button" [disabled]="!title().trim() || saving()" (click)="save()">
+        {{ scheduling() ? 'انتقال به برنامه' : (task() ? 'ذخیره تغییرات' : 'ذخیره کار') }}
       </button>
     </div>
   `,
@@ -163,7 +165,10 @@ export class AddTaskComponent implements OnInit {
   readonly date = signal<DateKey>(todayKey());
   readonly initialDate = input.required<DateKey>({ alias: 'date' });
   readonly task = input<Task | null>(null);
+  readonly scheduling = input<UnscheduledTask | null>(null);
   readonly closed = output<void>();
+  readonly saving = signal(false);
+  readonly heading = computed(() => this.scheduling() ? 'مشخص کردن زمان' : this.task() ? 'ویرایش کار' : 'افزودن کار جدید');
 
   private store = inject(Store);
   private cal = inject(CalendarExport);
@@ -224,6 +229,7 @@ export class AddTaskComponent implements OnInit {
       this.alarm.set(t.alarmLead);
       this.toCalendar.set(false);
     } else {
+      this.title.set(this.scheduling()?.title ?? '');
       // Default start: next round half hour.
       const [h, m] = nowHHMM().split(':').map(Number);
       const next = h * 60 + m + 30 - ((h * 60 + m) % 30);
@@ -246,7 +252,7 @@ export class AddTaskComponent implements OnInit {
 
   onTitle(v: string): void {
     this.title.set(v);
-    if (this.task()) return;
+    if (this.task() || this.scheduling()) return;
     const p = parseQuick(v);
     if (p.dayOffset !== undefined) this.date.set(this.plus(p.dayOffset));
     if (p.time) {
@@ -279,13 +285,22 @@ export class AddTaskComponent implements OnInit {
     if (this.category() === id) this.category.set('personal');
   }
 
+  close(): void {
+    if (!this.saving()) this.closed.emit();
+  }
+
   save(): void {
     const raw = this.title().trim();
-    if (!raw) return;
-    const parsed = this.task() ? { title: raw } : parseQuick(raw);
+    if (!raw || this.saving()) return;
+    const source = this.scheduling();
+    const parsed = this.task() || source ? { title: raw } : parseQuick(raw);
     const title = parsed.title || raw;
     const time = this.hh() + ':' + this.mm();
     const base = { title, date: this.date(), time, duration: this.duration(), category: this.category(), alarmLead: this.alarm() };
+    if (source) {
+      void this.schedule(source.id, base);
+      return;
+    }
     const events: IcsEvent[] = [];
     const t = this.task();
     if (t) {
@@ -315,5 +330,21 @@ export class AddTaskComponent implements OnInit {
     // Synchronous, still inside the tap: iOS then shows its "Add to Calendar" sheet.
     if (events.length) this.cal.open(events, 'tasky-' + title.slice(0, 20));
     this.closed.emit();
+  }
+
+  private async schedule(id: string, plan: Omit<Task, 'id' | 'done' | 'createdAt'>): Promise<void> {
+    this.saving.set(true);
+    try {
+      if (await this.store.scheduleTask(id, plan)) {
+        this.ui.say('کار به برنامه‌ی ' + formatLong(plan.date, false) + ' منتقل شد.');
+      } else {
+        this.ui.say('این کار دیگر در فهرست بدون زمان‌بندی نیست.');
+      }
+      this.closed.emit();
+    } catch {
+      this.ui.say('زمان کار ذخیره نشد. دوباره تلاش کن.');
+    } finally {
+      this.saving.set(false);
+    }
   }
 }

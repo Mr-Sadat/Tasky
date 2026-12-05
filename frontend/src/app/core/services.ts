@@ -106,7 +106,11 @@ export class QuotesService {
   private daily = signal<Record<string, Quote>>({});
 
   async load(): Promise<void> {
-    const cached = (await dbAll())['quotes:file'] as QuoteFile | undefined;
+    const stored = await dbAll();
+    // Restore today's picks before a page can draw from the cached catalog.
+    const daily = stored['quotes:daily'] as Record<string, Quote> | undefined;
+    if (daily) this.daily.set(daily);
+    const cached = stored['quotes:file'] as QuoteFile | undefined;
     if (cached) this.file.set(cached);
     try {
       const res = await fetch('data/quotes.json', { cache: 'no-cache' });
@@ -118,8 +122,6 @@ export class QuotesService {
     } catch {
       /* offline */
     }
-    const d = (await dbAll())['quotes:daily'] as Record<string, Quote> | undefined;
-    if (d) this.daily.set(d);
   }
 
   /** Draws the next unseen quote of a category. */
@@ -168,10 +170,13 @@ export class QuotesService {
     return { text: renderPartnerLine(lines.find((l) => l.id === id)!.text, p.partner, p.name), cat: 'partner' };
   }
 
-  /** Forget today's picks (e.g. after the names change). */
-  resetDaily(): void {
-    this.daily.set({});
-    dbSet('quotes:daily', {});
+  /** Refresh personalized picks after the names change, keeping the Tasky quote. */
+  resetPeriodQuotes(): void {
+    const tasky = this.store.today() + '|tasky';
+    const quote = this.daily()[tasky];
+    const kept = quote ? { [tasky]: quote } : {};
+    this.daily.set(kept);
+    dbSet('quotes:daily', kept);
   }
 
   taskyCats(): string[] {

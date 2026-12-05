@@ -45,8 +45,9 @@ import { fa, formatDuration, faDigits } from './core/jalali';
           @if (showNav()) {
             <tk-bottom-nav />
           }
-          @if (ui.addTaskFor()) {
-            <tk-add-task [date]="ui.addTaskFor()!" [task]="ui.editing()" (closed)="ui.closeAdd()" />
+          @if (ui.taskSheet(); as sheet) {
+            <tk-add-task [date]="sheet.date" [task]="sheet.editing ?? null"
+                         [scheduling]="sheet.scheduling ?? null" (closed)="ui.closeAdd()" />
           }
           @if (alarm.active(); as a) {
             <div class="overlay" role="alertdialog" aria-label="هشدار کار">
