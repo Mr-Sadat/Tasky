@@ -28,10 +28,10 @@ import { fa, formatDuration, faDigits } from './core/jalali';
           @if (updates.available(); as u) {
             @if (!updates.dismissed()) {
               <div class="no-print" style="position: sticky; top: 0; z-index: 30; padding: calc(env(safe-area-inset-top) + 8px) 12px 0">
-                <div class="card row" style="background: var(--accent); color: var(--accent-ink); box-shadow: 0 6px 20px rgba(0,0,0,.25); padding: 10px 12px">
+                <div class="card row" style="--card-tint: var(--highlight-fill); padding: 10px 12px">
                   <tk-icon name="download" [size]="20" />
                   <div class="grow small"><b>نسخه‌ی {{ faV(u.version) }} آماده‌ست</b></div>
-                  <button type="button" class="btn btn-sm" style="background: rgba(255,255,255,.92); color: #111; height: 34px" (click)="updateOpen.set(true)">جزئیات</button>
+                  <button type="button" class="btn btn-primary btn-sm" (click)="updateOpen.set(true)">جزئیات</button>
                   <button type="button" class="btn-icon" style="color: inherit" aria-label="بعداً" (click)="updates.dismissed.set(true)"><tk-icon name="close" [size]="16" /></button>
                 </div>
               </div>
@@ -139,7 +139,7 @@ export class App {
     });
     effect(() => {
       const t = this.theme();
-      const color = t === 'theme-period' ? '#FFF6F7' : t === 'theme-tasky-f' ? '#17141A' : '#14181D';
+      const color = t === 'theme-period' ? '#fff4ed' : t === 'theme-tasky-f' ? '#1a1120' : '#0a171b';
       document.querySelector('meta[name="theme-color"]')?.setAttribute('content', color);
       document.documentElement.style.background = color;
       document.body.style.background = color;
@@ -164,3 +164,4 @@ export class App {
     this.updates.apply();
   }
 }
+

@@ -41,14 +41,20 @@ import { MahgolComponent } from '../avatars/mahgol.component';
         </section>
       } @else {
         <!-- Ring -->
-        <div style="position: relative; width: 264px; height: 264px; align-self: center">
-          <svg width="264" height="264" viewBox="0 0 272 272" role="img" [attr.aria-label]="'روز ' + fa(now().day) + ' از چرخه‌ی حدوداً ' + fa(now().length) + ' روزه'">
+        <div style="position: relative; width: min(312px, 100%); aspect-ratio: 1; align-self: center">
+          <svg width="100%" height="100%" viewBox="-20 -20 312 312" style="display: block" role="img" [attr.aria-label]="'روز ' + fa(now().day) + ' از چرخه‌ی حدوداً ' + fa(now().length) + ' روزه'">
             @for (s of segs(); track $index) {
               <circle cx="136" cy="136" r="112" fill="none" [attr.stroke]="s.c" stroke-width="20" [attr.stroke-dasharray]="s.dash" [attr.transform]="s.rot" />
             }
-            <circle [attr.cx]="marker().x" [attr.cy]="marker().y" r="15" fill="#fff" stroke="#E11D48" stroke-width="4" />
+            <circle [attr.cx]="marker().x" [attr.cy]="marker().y" r="15" fill="var(--surface)" stroke="var(--accent)" stroke-width="4" />
+            @for (label of ringDays(); track label.day) {
+              <text [attr.x]="label.x" [attr.y]="label.y" text-anchor="middle" dominant-baseline="central"
+                [attr.fill]="label.active ? 'var(--accent)' : 'var(--sub)'"
+                [attr.font-size]="label.active ? 13 : 11" [attr.font-weight]="label.active ? 850 : 500"
+                aria-hidden="true">{{ fa(label.day) }}</text>
+            }
           </svg>
-          <div style="position: absolute; inset: 44px; border-radius: 50%; background: var(--surface); box-shadow: 0 10px 30px rgba(225,29,72,.12);
+          <div style="position: absolute; inset: 20%; border-radius: 50%; background: var(--glass-fill); box-shadow: 0 10px 30px var(--glass-shadow);
                       display: flex; flex-direction: column; align-items: center; justify-content: center">
             <tk-mahgol [phase]="now().phase" [size]="62" />
             <div class="sub">روز</div>
@@ -290,6 +296,15 @@ export class PeriodHomeComponent {
     return { x: 136 + 112 * Math.cos(a), y: 136 + 112 * Math.sin(a) };
   });
 
+  readonly ringDays = computed(() => {
+    const { day: today, length } = this.now();
+    return Array.from({ length }, (_, i) => {
+      const day = i + 1;
+      const a = -Math.PI / 2 - (day - .5) * 2 * Math.PI / length;
+      return { day, active: day === today, x: 136 + 140 * Math.cos(a), y: 136 + 140 * Math.sin(a) };
+    });
+  });
+
   /** Phase blocks of the current cycle, in order (rendered right-to-left). */
   readonly timeline = computed(() => {
     const L = this.now().length;
@@ -381,3 +396,4 @@ export class PeriodHomeComponent {
     this.ui.say('پایان پریود ثبت شد.');
   }
 }
+

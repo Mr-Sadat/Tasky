@@ -17,9 +17,9 @@ import { JavanehComponent, JavanehMood } from '../avatars/javaneh.component';
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="screen">
-      <header class="topbar">
+      <header class="topbar" style="flex-wrap: wrap">
         <a routerLink="/profile" class="row" style="text-decoration: none; color: inherit" aria-label="پروفایل">
-          <tk-javaneh [stage]="stage().index" [mood]="mood()" [size]="46" />
+          <tk-javaneh [stage]="stage().index" [mood]="mood()" [size]="66" />
           <div>
             <div style="font-size: 17px; font-weight: 800">{{ greeting() }}، {{ store.profile()?.name }}</div>
             <div class="sub">{{ dateLabel() }}</div>
@@ -33,10 +33,10 @@ import { JavanehComponent, JavanehMood } from '../avatars/javaneh.component';
 
       <section class="card hero row" style="gap: 16px">
         <svg width="68" height="68" viewBox="0 0 68 68" role="img" [attr.aria-label]="fa(pct()) + ' درصد انجام شده'">
-          <circle cx="34" cy="34" r="28" stroke="rgba(255,255,255,.2)" stroke-width="8" fill="none" />
-          <circle cx="34" cy="34" r="28" stroke="#A3E635" stroke-width="8" fill="none" stroke-linecap="round"
+          <circle cx="34" cy="34" r="28" stroke="var(--chart-track)" stroke-width="8" fill="none" />
+          <circle cx="34" cy="34" r="28" stroke="var(--accent)" stroke-width="8" fill="none" stroke-linecap="round"
                   [attr.stroke-dasharray]="ring()" transform="rotate(-90 34 34)" style="transition: stroke-dasharray .5s" />
-          <text x="34" y="39" text-anchor="middle" font-size="15" font-weight="800" fill="#fff" font-family="Vazirmatn">{{ fa(pct()) }}٪</text>
+          <text x="34" y="39" text-anchor="middle" font-size="15" font-weight="800" fill="var(--text)" font-family="Vazirmatn">{{ fa(pct()) }}٪</text>
         </svg>
         <div class="grow">
           @if (tasks().length) {
@@ -50,6 +50,13 @@ import { JavanehComponent, JavanehMood } from '../avatars/javaneh.component';
           }
         </div>
       </section>
+
+      @if (quote(); as q) {
+        <div class="card soft" style="margin-top: 6px">
+          <div class="muted">جمله‌ی امروز</div>
+          <div style="font-size: 14.5px; font-weight: 700; line-height: 1.9; margin-top: 2px">«{{ q.text }}»</div>
+        </div>
+      }
 
       @for (u of occ.upcoming(); track u.o.id) {
         <div class="card warn row">
@@ -112,17 +119,15 @@ import { JavanehComponent, JavanehMood } from '../avatars/javaneh.component';
           } @else {
             <div class="row" style="gap: 10px; align-items: stretch">
               <div style="width: 42px; font-size: 12px; padding-top: 13px" [style.color]="item.task!.done ? 'var(--muted)' : 'var(--sub)'">{{ fa(item.task!.time) }}</div>
-              <div class="grow row" role="group" [attr.aria-label]="item.task!.title"
-                   style="gap: 10px; padding: 10px 12px; border-radius: 14px; background: var(--surface); touch-action: pan-y; transition: transform .15s, opacity .2s"
+              <div class="grow row task-timeline-card" role="group" [attr.aria-label]="item.task!.title"
+                   style="gap: 10px; padding: 10px 12px; border-radius: 14px; background: linear-gradient(145deg, var(--glass-shine), transparent 72%), var(--glass-fill); touch-action: pan-y; transition: transform .15s, opacity .2s"
                    [style.opacity]="item.task!.done ? .6 : 1"
                    [style.border-right]="item.task!.done ? '0' : '4px solid ' + color(item.task!)"
                    [style.transform]="dragId() === item.task!.id ? 'translateX(' + dragX() + 'px)' : null"
                    (pointerdown)="down($event, item.task!)" (pointermove)="move($event)" (pointerup)="up(item.task!)" (pointercancel)="cancel()">
-                <button type="button" class="row" [attr.aria-label]="item.task!.done ? 'برگرداندن' : 'انجام شد'" (click)="toggle(item.task!)"
-                        style="width: 26px; height: 26px; border-radius: 50%; justify-content: center; flex: none; padding: 0"
-                        [style.background]="item.task!.done ? 'var(--accent)' : 'transparent'"
-                        [style.border]="item.task!.done ? '0' : '2px solid ' + color(item.task!)">
-                  @if (item.task!.done) { <tk-icon name="check" [size]="13" [stroke]="4" style="color: var(--accent-ink)" /> }
+                <button type="button" class="task-completion row" [attr.aria-label]="item.task!.done ? 'برگرداندن' : 'انجام شد'" (click)="toggle(item.task!)"
+                        [attr.aria-pressed]="item.task!.done" [class.task-completion-done]="item.task!.done" [style.border-color]="color(item.task!)">
+                  @if (item.task!.done) { <tk-icon name="check" [size]="13" [stroke]="4" /> }
                 </button>
                 <button type="button" class="grow" style="background: none; border: 0; text-align: right; padding: 0" (click)="menu.set(item.task!)">
                   <div style="font-size: 14px; font-weight: 700" [style.text-decoration]="item.task!.done ? 'line-through' : null">{{ item.task!.title }}</div>
@@ -145,13 +150,6 @@ import { JavanehComponent, JavanehMood } from '../avatars/javaneh.component';
           }
         }
       </div>
-
-      @if (quote(); as q) {
-        <div class="card soft" style="margin-top: 6px">
-          <div class="muted">جمله‌ی امروز</div>
-          <div style="font-size: 14.5px; font-weight: 700; line-height: 1.9; margin-top: 2px">«{{ q.text }}»</div>
-        </div>
-      }
 
       <section class="card col" aria-labelledby="unscheduled-heading">
         <h2 class="h2" id="unscheduled-heading">کارهای بدون زمان‌بندی</h2>
@@ -404,3 +402,4 @@ export class TodayComponent {
 
   protected readonly diffDays = diffDays;
 }
+

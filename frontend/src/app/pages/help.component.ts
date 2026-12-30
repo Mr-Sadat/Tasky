@@ -124,7 +124,7 @@ import { JavanehComponent } from '../avatars/javaneh.component';
   styles: `
     .help-toc { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; }
     .help-toc .chip { flex: none; text-decoration: none; }
-    .help { background: var(--surface); border-radius: 18px; padding: 4px 16px; scroll-margin-top: 12px; }
+    .help { border-radius: 18px; padding: 4px 16px; scroll-margin-top: 12px; }
     .help summary { display: flex; align-items: center; gap: 10px; padding: 12px 0; font-weight: 800; font-size: 15.5px; cursor: pointer; list-style: none; color: var(--text); }
     .help summary::-webkit-details-marker { display: none; }
     .help summary tk-icon { color: var(--accent); }
@@ -168,3 +168,4 @@ export class HelpComponent {
     else this.router.navigateByUrl('/today');
   }
 }
+
