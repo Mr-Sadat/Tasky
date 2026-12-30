@@ -22,7 +22,7 @@ import { IconComponent, Ui } from '../shared/ui';
         <button type="button" role="tab" [class.on]="range() === 'week'" [attr.aria-selected]="range() === 'week'" (click)="range.set('week')">این هفته</button>
       </div>
 
-      <div class="story-frame">
+      <div class="card story-frame">
         @if (url(); as u) {
           <img [src]="u" alt="تصویر استوری پیشرفت" class="story-img" />
         } @else {
@@ -47,8 +47,8 @@ import { IconComponent, Ui } from '../shared/ui';
     </div>
   `,
   styles: `
-    .story-frame { display: flex; justify-content: center; }
-    .story-img { width: min(68vw, 300px); aspect-ratio: 9 / 16; border-radius: 22px; box-shadow: 0 10px 30px rgba(0,0,0,.18); background: var(--surface-2); }
+    .story-frame { display: grid; justify-items: center; padding: 10px 0 8px; border-radius: 20px; background: radial-gradient(ellipse at 50% 25%, color-mix(in srgb, var(--accent-2) 20%, transparent), transparent 78%); }
+    .story-img { width: min(74vw, 292px, 100%, max(180px, calc(56.25svh - 204px))); height: auto; aspect-ratio: 9 / 16; border: 1px solid var(--glass-edge); border-radius: 22px; box-shadow: 0 16px 36px var(--glass-shadow); background: var(--surface-2); }
     .story-wait { display: flex; align-items: center; justify-content: center; font-size: 13px; color: var(--muted); }
   `,
 })
@@ -161,3 +161,4 @@ export class ShareComponent implements OnDestroy {
     if (u) URL.revokeObjectURL(u);
   }
 }
+

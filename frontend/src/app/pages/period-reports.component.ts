@@ -72,7 +72,7 @@ import { IconComponent, ModeSwitchComponent } from '../shared/ui';
         }
       </section>
 
-      <a routerLink="/period/report" class="card col" style="background: var(--hero); color: #fff; text-decoration: none; gap: 10px">
+      <a routerLink="/period/report" class="card hero col" style="text-decoration: none; gap: 10px">
         <div class="row">
           <tk-icon name="report" [size]="28" />
           <div class="grow">
@@ -80,7 +80,7 @@ import { IconComponent, ModeSwitchComponent } from '../shared/ui';
             <div style="font-size: 11.5px; opacity: .9">تاریخچه‌ی چرخه، آمار، نمودار علائم، داروها و یادداشت‌ها</div>
           </div>
         </div>
-        <span class="btn btn-sm" style="background: #fff; color: #9F1239">ساخت PDF و اشتراک‌گذاری</span>
+        <span class="btn btn-primary btn-sm">ساخت PDF و اشتراک‌گذاری</span>
       </a>
     </div>
   `,
@@ -125,3 +125,4 @@ export class PeriodReportsComponent {
 
   protected readonly info = PHASE_INFO;
 }
+

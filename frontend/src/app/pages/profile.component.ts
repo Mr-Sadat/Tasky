@@ -28,7 +28,7 @@ import { JalaliDate } from '../core/models';
     @if (settingPin()) {
       <tk-lock mode="set" [cancellable]="true" (chosen)="pinChosen($event)" (cancelled)="settingPin.set(false)" />
     }
-    <div class="screen">
+    <div class="screen profile-screen">
       <header class="topbar">
         <div>
           <h1 class="h1">پروفایل</h1>
@@ -39,7 +39,7 @@ import { JalaliDate } from '../core/models';
 
       @if (isPeriod()) {
         <!-- ===== Period Mode ===== -->
-        <section class="card row" style="gap: 14px; background: var(--hero); color: #fff">
+        <section class="card hero row" style="gap: 14px">
           <tk-mahgol [phase]="phase()" [size]="104" />
           <div class="grow">
             <div style="font-size: 12px; opacity: .85">ماه‌گلِ {{ store.profile()?.name }}</div>
@@ -49,7 +49,7 @@ import { JalaliDate } from '../core/models';
         </section>
       } @else {
         <!-- ===== Tasky Mode ===== -->
-        <section class="card row" style="gap: 14px; background: linear-gradient(160deg, var(--accent-soft), var(--surface) 75%)">
+        <section class="card hero row" style="gap: 14px">
           <tk-javaneh [stage]="stage().index" [mood]="stage().index >= 2 ? 'happy' : 'idle'" [size]="108" />
           <div class="grow">
             <div class="small accent">مرحله {{ fa(stage().index + 1) }} از ۵</div>
@@ -57,7 +57,7 @@ import { JalaliDate } from '../core/models';
             <div class="muted" style="margin: 4px 0 8px">
               @if (stage().next !== null) { {{ fa(stage().next! - store.progress().totalDone) }} کار دیگه تا «{{ nextTitle() }}» } @else { به بالاترین مرحله رسیدی! }
             </div>
-            <div class="progress"><span [style.width.%]="stage().progress * 100" style="background: #A3E635"></span></div>
+            <div class="progress"><span [style.width.%]="stage().progress * 100" style="background: var(--accent)"></span></div>
           </div>
         </section>
         <div class="between" style="padding: 0 4px" aria-label="مراحل رشد جوانه">
@@ -533,3 +533,4 @@ export class ProfileComponent {
     this.ui.say('حذف شد.');
   }
 }
+

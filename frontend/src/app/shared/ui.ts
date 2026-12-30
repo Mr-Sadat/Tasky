@@ -109,19 +109,20 @@ export class ModeSwitchComponent {
   imports: [RouterLink, RouterLinkActive, IconComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <nav class="nav no-print" aria-label="منوی اصلی">
+    <nav class="nav no-print" aria-label="منوی اصلی" dir="rtl">
+      <span class="nav-lens" aria-hidden="true"></span>
       @if (store.mode() === 'period') {
-        <a routerLink="/period" routerLinkActive="on" [routerLinkActiveOptions]="{ exact: true }"><tk-icon name="chart" />داشبورد</a>
-        <a routerLink="/period/calendar" routerLinkActive="on"><tk-icon name="calendar" />تقویم</a>
-        <button class="fab" type="button" aria-label="ثبت حال امروز" (click)="checkin()"><tk-icon name="plus" [size]="26" [stroke]="3" /></button>
-        <a routerLink="/period/reports" routerLinkActive="on"><tk-icon name="report" />گزارش‌ها</a>
-        <a routerLink="/profile" routerLinkActive="on"><tk-icon name="user" />پروفایل</a>
+        <a routerLink="/period" data-slot="0" routerLinkActive="on" ariaCurrentWhenActive="page" [routerLinkActiveOptions]="{ exact: true }"><tk-icon name="chart" [size]="21" /><span>داشبورد</span></a>
+        <a routerLink="/period/calendar" data-slot="1" routerLinkActive="on" ariaCurrentWhenActive="page"><tk-icon name="calendar" [size]="21" /><span>تقویم</span></a>
+        <button class="fab" type="button" aria-label="ثبت حال امروز" (click)="checkin()"><span class="fab-disc"><tk-icon name="plus" [size]="28" [stroke]="2" /></span><span>ثبت حال</span></button>
+        <a routerLink="/period/reports" data-slot="3" routerLinkActive="on" ariaCurrentWhenActive="page"><tk-icon name="report" [size]="21" /><span>گزارش‌ها</span></a>
+        <a routerLink="/profile" data-slot="4" routerLinkActive="on" ariaCurrentWhenActive="page"><tk-icon name="user" [size]="21" /><span>پروفایل</span></a>
       } @else {
-        <a routerLink="/today" routerLinkActive="on"><tk-icon name="today" />امروز</a>
-        <a routerLink="/calendar" routerLinkActive="on"><tk-icon name="calendar" />تقویم</a>
-        <button class="fab" type="button" aria-label="افزودن کار" (click)="ui.openAdd(store.today())"><tk-icon name="plus" [size]="26" [stroke]="3" /></button>
-        <a routerLink="/dashboard" routerLinkActive="on"><tk-icon name="chart" />داشبورد</a>
-        <a routerLink="/profile" routerLinkActive="on"><tk-icon name="user" />پروفایل</a>
+        <a routerLink="/today" data-slot="0" routerLinkActive="on" ariaCurrentWhenActive="page"><tk-icon name="today" [size]="21" /><span>امروز</span></a>
+        <a routerLink="/calendar" data-slot="1" routerLinkActive="on" ariaCurrentWhenActive="page"><tk-icon name="calendar" [size]="21" /><span>تقویم</span></a>
+        <button class="fab" type="button" aria-label="افزودن کار" (click)="ui.openAdd(store.today())"><span class="fab-disc"><tk-icon name="plus" [size]="28" [stroke]="2" /></span><span>افزودن</span></button>
+        <a routerLink="/dashboard" data-slot="3" routerLinkActive="on" ariaCurrentWhenActive="page"><tk-icon name="chart" [size]="21" /><span>داشبورد</span></a>
+        <a routerLink="/profile" data-slot="4" routerLinkActive="on" ariaCurrentWhenActive="page"><tk-icon name="user" [size]="21" /><span>پروفایل</span></a>
       }
     </nav>
   `,
@@ -157,3 +158,4 @@ export function monthCells(jy: number, jm: number): MonthCell[] {
   }
   return cells;
 }
+

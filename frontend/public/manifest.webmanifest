@@ -7,8 +7,8 @@
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#14181D",
-  "theme_color": "#14181D",
+  "background_color": "#0a171b",
+  "theme_color": "#0a171b",
   "dir": "rtl",
   "lang": "fa-IR",
   "categories": ["productivity", "health", "lifestyle"],
@@ -18,3 +18,4 @@
     { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ]
 }
+
